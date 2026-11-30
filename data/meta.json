@@ -1,10 +1,10 @@
 {
-  "updated": "2026-11-15T23:42:51.762Z",
-  "products": 34668,
+  "updated": "2026-11-30T00:39:13.071Z",
+  "products": 34686,
   "ingredients": 5498,
-  "sourceList": 42721,
-  "sourceIngredientRows": 125594,
-  "cancelledExcluded": 7538,
-  "otcSupplied": 4730,
-  "infoCombos": 9441
+  "sourceList": 42699,
+  "sourceIngredientRows": 125286,
+  "cancelledExcluded": 7496,
+  "otcSupplied": 4744,
+  "infoCombos": 9443
 }
