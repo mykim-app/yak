@@ -1,0 +1,19 @@
+{
+  "name": "yak-cabinet-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "우리집 약장 안드로이드 앱 (사이트를 앱 화면으로 여는 Capacitor 껍데기)",
+  "scripts": {
+    "prepare-android": "cap add android && capacitor-assets generate --android && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-mlkit/barcode-scanning": "^8.2.2",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/local-notifications": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.0"
+  }
+}

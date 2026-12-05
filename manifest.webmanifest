@@ -1,0 +1,20 @@
+{
+  "name": "약 찾기 · 우리집 약장",
+  "short_name": "우리집 약장",
+  "description": "약 성분·카피약 찾기와 집에 있는 약의 수량·사용기한 관리",
+  "lang": "ko",
+  "start_url": "./?app=1#cab",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F7F3",
+  "theme_color": "#0D7A58",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "우리집 약장", "url": "./?app=1#cab" },
+    { "name": "약 성분 찾기", "url": "./" }
+  ]
+}

@@ -1,0 +1,9 @@
+<!-- 알림 표시줄용 흰색 캡슐 아이콘 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <group android:rotation="-35" android:pivotX="12" android:pivotY="12">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M7.5,8.5h9a3.5,3.5 0,0 1,0 7h-9a3.5,3.5 0,0 1,0 -7z M12.6,10v4h3.9a2,2 0,0 0,0 -4z"
+        android:fillType="evenOdd"/>
+  </group>
+</vector>

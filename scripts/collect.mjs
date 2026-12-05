@@ -1,7 +1,7 @@
 // 식약처 「의약품 제품 허가정보」 API 전체를 받아 검색용 색인(data/drugs.json)을 만든다.
 // 주성분 API는 성분명으로 검색하는 기능이 없어서, 전체를 미리 받아 두고 화면에서 찾는 방식을 쓴다.
 // 실행: DATA_GO_KR_KEY=발급받은_인증키 node scripts/collect.mjs
-import { writeFile, mkdir, rm } from 'node:fs/promises';
+import { writeFile, readFile, mkdir, rm } from 'node:fs/promises';
 
 // 붙여 넣을 때 섞여 들어간 앞뒤 공백·줄바꿈을 없앤다.
 const KEY = (process.env.DATA_GO_KR_KEY || '').replace(/\s+/g, '');
@@ -22,6 +22,22 @@ const pick = (o, ...names) => {
   for (const n of names) if (o[n] != null && String(o[n]).trim() !== '') return String(o[n]).trim();
   return '';
 };
+
+// 바코드(의약품 표준코드 13자리, 880으로 시작) → 품목번호. 우리집 약장에서 상자 바코드로 제품을 찾는 데 쓴다.
+// 항목 이름이 바뀌어도 잡히도록, 바코드 항목이 없으면 문서·사진 항목을 뺀 나머지 값에서 찾는다.
+const BAR_FIELDS = ['BAR_CODE', 'BARCODE', 'BAR_CD', 'STD_CD', 'STDR_CODE'];
+const BAR = { d: new Map(), q: new Map() }; // d: 의약품, q: 의약외품
+function barcodesOf(it) {
+  let txt = BAR_FIELDS.map((f) => it[f] ?? '').join(' ');
+  if (!/\d{13}/.test(txt)) {
+    txt = Object.entries(it)
+      .filter(([k, v]) => !/DOC|_DATA$|IMG|URL/i.test(k) && (typeof v === 'string' || typeof v === 'number'))
+      .map(([, v]) => v).join(' ');
+  }
+  return [...new Set((String(txt).match(/(?<!\d)0?880\d{10}(?!\d)/g) || []).map((x) => x.slice(-13)))];
+}
+const addBar = (map, it, seq) => { if (seq) for (const b of barcodesOf(it)) if (!map.has(b)) map.set(b, seq); };
+const QD_SEQS = new Set();
 
 // 인증키가 Encoding 키(%가 들어 있음)이면 그대로, Decoding 키이면 인코딩해서 붙인다.
 const keyParam = KEY.includes('%') ? KEY : encodeURIComponent(KEY);
@@ -288,6 +304,7 @@ async function buildQuasi(items, stamp) {
       if (!ingIdx.has(k)) { ingIdx.set(k, ing.length); ing.push(nm.replace(/\s*\(\d+\)$/, '')); }
       if (!ids.includes(ingIdx.get(k))) ids.push(ingIdx.get(k));
     }
+    addBar(BAR.q, it, seq); QD_SEQS.add(seq);
     p.push([seq, name, squash(pick(it, 'ENTP_NAME')), pick(it, 'ITEM_PERMIT_DATE').replace(/\D/g, '').slice(0, 8), clsIdx.get(c), ids]);
     const nb = hfItems(cdata(it.NB_DOC_DATA).join('\n')).map((x) => x.text).filter((x) => x !== '없음');
     info[qdShard(seq)][seq] = [shorten(cdata(it.EE_DOC_DATA).join(' '), 400), shorten(cdata(it.UD_DOC_DATA).join(' '), 300), shorten(nb.join(' · '), 900)];
@@ -305,6 +322,25 @@ function normQnt(q) {
   if (s === '') return '';
   const n = Number(s);
   return Number.isFinite(n) ? String(Number(n.toPrecision(12))) : s;
+}
+
+// 바코드 연결표 저장. 이번에 못 받은 바코드는 지난번 표에서 이어 받는다(제품이 아직 있을 때만).
+async function writeBarcodes(drugSeqs, stamp) {
+  let old = {};
+  try { old = JSON.parse(await readFile('data/barcode.json', 'utf8')); } catch {}
+  const merge = (map, prev, valid) => {
+    const o = {};
+    for (const [b, seq] of Object.entries(prev || {})) if (valid.has(seq)) o[b] = seq;
+    for (const [b, seq] of map) if (valid.has(seq)) o[b] = seq;
+    return o;
+  };
+  const d = merge(BAR.d, old.d, drugSeqs);
+  const q = merge(BAR.q, old.q, QD_SEQS.size ? QD_SEQS : new Set(Object.values(old.q || {})));
+  const nd = Object.keys(d).length, nq = Object.keys(q).length;
+  if (!nd && !nq) { console.warn('바코드를 하나도 찾지 못했습니다. API 응답의 바코드 항목 이름을 확인해 주세요. (약장은 이름 검색으로 등록 가능)'); }
+  await writeFile('data/barcode.json', JSON.stringify({ v: 1, updated: stamp, d, q }));
+  console.log(`바코드: 의약품 ${nd.toLocaleString()}개, 의약외품 ${nq.toLocaleString()}개 (이번에 받은 것 ${BAR.d.size + BAR.q.size}개)`);
+  return { drug: nd, quasi: nq };
 }
 
 async function main() {
@@ -330,6 +366,7 @@ async function main() {
   for (const it of list) {
     const seq = pick(it, 'ITEM_SEQ');
     if (!seq) continue;
+    addBar(BAR.d, it, seq);
     const cancelName = pick(it, 'CANCEL_NAME');
     const isCancelled = cancelName !== '' && cancelName !== '정상';
     if (isCancelled) cancelled++;
@@ -404,6 +441,7 @@ async function main() {
     try {
       await fetchEach('getDrugPrdtPrmsnDtlInq08', '허가사항(효능·주의사항)', (items) => {
         for (const it of items) {
+          addBar(BAR.d, it, pick(it, 'ITEM_SEQ'));
           const k = keyOf.get(pick(it, 'ITEM_SEQ'));
           if (!k) continue;
           const [eff, se] = fromPermitDoc(it);
@@ -426,9 +464,10 @@ async function main() {
   const out = { v: 3, updated: new Date().toISOString(), hf: !!hfCount, qd: !!qdCount, otcSupply: !!supplied, ing: ingList, units: unitList, p, c };
   await mkdir('data', { recursive: true });
   await writeFile('data/drugs.json', JSON.stringify(out));
+  const bars = await writeBarcodes(new Set(p.map((x) => x[0])), out.updated);
   await writeFile('data/meta.json', JSON.stringify({
     updated: out.updated, products: p.length, ingredients: ingList.length,
-    sourceList: list.length, sourceIngredientRows: mcpn.length, cancelledExcluded: KEEP_CANCELLED ? 0 : cancelled, otcSupplied: supplied ? supplied.size : null, infoCombos: info.size,
+    sourceList: list.length, sourceIngredientRows: mcpn.length, cancelledExcluded: KEEP_CANCELLED ? 0 : cancelled, otcSupplied: supplied ? supplied.size : null, infoCombos: info.size, barcodes: bars,
   }, null, 2));
   console.log(`완료: 제품 ${p.length.toLocaleString()}개, 성분 ${ingList.length.toLocaleString()}종, ${((Date.now() - t0) / 60000).toFixed(1)}분`);
 }
