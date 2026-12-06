@@ -1,0 +1,95 @@
+name: 안드로이드 앱 만들기
+
+# Actions 탭 → "안드로이드 앱 만들기" → Run workflow 로 실행합니다.
+# 결과 APK는 저장소의 Releases 에 올라가므로 휴대폰에서 바로 내려받아 설치할 수 있습니다.
+# 처음 한 번은 서명키를 만들어야 합니다(README의 '안드로이드 앱' 참고).
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 서명키 확인
+        id: key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::저장소 Settings → Secrets and variables → Actions 에 ANDROID_KEY_PASSWORD(앱 서명용 비밀번호, 8자 이상)를 먼저 등록해 주세요."
+            exit 1
+          fi
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/yak.jks"
+            echo "new=0" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -keystore "$RUNNER_TEMP/yak.jks" -alias yak -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Yak Cabinet, O=mykim-app, C=KR"
+            base64 -w0 "$RUNNER_TEMP/yak.jks" > "$RUNNER_TEMP/ANDROID_KEYSTORE_B64.txt"
+            echo "new=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 안드로이드 프로젝트 준비
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          npm ci
+          npx cap add android
+          npx capacitor-assets generate --android
+          npx cap sync android
+          node scripts/patch-android.mjs
+
+      - name: APK 만들기
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: 서명하기
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          OUT="$RUNNER_TEMP/yak-cabinet-1.0.${{ github.run_number }}.apk"
+          "$BT/zipalign" -f -p 4 "$IN" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/yak.jks" --ks-pass env:KS_PASS --key-pass env:KS_PASS --ks-key-alias yak --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "$OUT"
+          echo "APK=$OUT" >> "$GITHUB_ENV"
+
+      # 처음 만든 서명키: 비밀번호로 잠겨 있지만, 받은 뒤에는 Secrets에 등록하고 이 Actions 기록은 지워 주세요.
+      - name: 새 서명키 내려받기용으로 올리기
+        if: steps.key.outputs.new == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANDROID_KEYSTORE_B64
+          path: ${{ runner.temp }}/ANDROID_KEYSTORE_B64.txt
+          retention-days: 1
+
+      - name: Releases에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="app-1.0.${{ github.run_number }}"
+          NOTE="우리집 약장 안드로이드 앱 1.0.${{ github.run_number }}
+          휴대폰에서 아래 apk 파일을 눌러 내려받아 설치합니다(처음 한 번 '출처를 알 수 없는 앱 설치' 허용 필요)."
+          gh release create "$TAG" "$APK" --title "우리집 약장 앱 1.0.${{ github.run_number }}" --notes "$NOTE" --latest

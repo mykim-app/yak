@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>약 이름으로 성분·카피약 찾기</title>
+<meta name="theme-color" content="#0D7A58">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💊</text></svg>">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -126,14 +129,24 @@ details.strength summary span{color:var(--muted);font-weight:500}
 footer{margin-top:56px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
 footer p{margin:0 0 6px}
 @media (prefers-reduced-motion:no-preference){ .pick{animation:rise .25s ease-out} @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}} }
+.tabbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 22px}
+.tabbar .tabs{margin:0}
+.cabtab{font:inherit;font-weight:700;font-size:15px;padding:10px 18px;border-radius:999px;border:2px solid var(--green);background:var(--green-soft);color:var(--green);cursor:pointer;white-space:nowrap}
+.cabtab[aria-pressed="true"]{background:var(--green);color:#fff}
+.cabtab:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (max-width:520px){ .tabs button{padding:8px 12px;font-size:14px} }
 </style>
+<link rel="stylesheet" href="cabinet.css">
 </head>
 <body>
 <div class="wrap">
-  <div class="tabs" role="tablist" aria-label="찾을 종류">
-    <button type="button" role="tab" aria-selected="true" data-mode="drug">의약품</button>
-    <button type="button" role="tab" aria-selected="false" data-mode="qd">의약외품</button>
-    <button type="button" role="tab" aria-selected="false" data-mode="hf">건강기능식품</button>
+  <div class="tabbar">
+    <div class="tabs" role="tablist" aria-label="찾을 종류">
+      <button type="button" role="tab" aria-selected="true" data-mode="drug">의약품</button>
+      <button type="button" role="tab" aria-selected="false" data-mode="qd">의약외품</button>
+      <button type="button" role="tab" aria-selected="false" data-mode="hf">건강기능식품</button>
+    </div>
+    <button type="button" class="cabtab" data-mode="cab" aria-pressed="false">💊 우리집 약장</button>
   </div>
   <h1 id="h1">약 이름을 넣으면<br>성분과 카피약이 나옵니다</h1>
   <p class="lead" id="lead">제품 이름(예: 타이레놀, 리피토)이나 성분 이름으로 찾으세요.</p>
@@ -455,7 +468,20 @@ window.YAK.clampBoxes = (root) => {
   window.YAK.drugSearch = () => { if (qEl.value.trim()) showSuggest(); else { sugEl.innerHTML = ''; statusEl.textContent = D ? `제품 ${D.p.length.toLocaleString()}개를 찾을 수 있습니다.` : ''; } };
   window.YAK.drugRoute = route;
   window.YAK.drugReady = () => !!D;
-  load();
+  // 우리집 약장에서 쓰는 찾기
+  const ingShort = (i) => { const ps = parts(D.c[i]); return ps.slice(0, 2).map((g) => `${g.name}${g.qty ? ' ' + g.qty + g.unit : ''}`).join(' + ') + (ps.length > 2 ? ` 외 ${ps.length - 2}종` : ''); };
+  let seqIdx = null;
+  window.YAK.drugInfo = (seq) => {
+    if (!D) return null;
+    if (!seqIdx) { seqIdx = new Map(); D.p.forEach((p, i) => seqIdx.set(p[0], i)); }
+    const i = seqIdx.get(seq); if (i == null) return null;
+    return { name: D.p[i][1], company: D.p[i][2], ing: ingShort(i), kind: KIND[D.p[i][4]] || '' };
+  };
+  window.YAK.drugFind = async (q, lim = 30) => {
+    await window.YAK.drugLoading; if (!D) return [];
+    return search(q).filter((i) => !(D.p[i][5] & 1)).slice(0, lim).map((i) => ({ kind: 'drug', seq: D.p[i][0], name: D.p[i][1], company: D.p[i][2], sub: ingShort(i) }));
+  };
+  window.YAK.drugLoading = load();
 })();
 </script>
 <script>
@@ -572,26 +598,47 @@ window.YAK.clampBoxes = (root) => {
     drug: ['약 이름을 넣으면<br>성분과 카피약이 나옵니다', '제품 이름(예: 타이레놀, 리피토)이나 성분 이름으로 찾으세요.', '약 이름 입력'],
     qd: ['의약외품을<br>성분과 분류로 비교합니다', '제품 이름(예: 박카스, 리스테린), 성분이나 종류(마스크, 치약)로 찾으세요.', '의약외품 이름 입력'],
     hf: ['건강기능식품을<br>원료로 비교합니다', '제품 이름이나 원료 이름(예: 루테인, 오메가3, 유산균)으로 찾으세요.', '건강기능식품 이름 입력'],
+    cab: ['우리집 약장', '약 상자의 바코드를 찍어 등록하고, 수량과 사용기한을 관리합니다.', ''],
   };
   window.YAK.setMode = (mode, fromHash) => {
     if (window.YAK.mode === mode) return;
+    const was = window.YAK.mode;
     window.YAK.mode = mode;
     document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
+    document.querySelector('.cabtab').setAttribute('aria-pressed', String(mode === 'cab'));
     $('#h1').innerHTML = TEXT[mode][0]; $('#lead').textContent = TEXT[mode][1]; qEl.placeholder = TEXT[mode][2];
     document.querySelector('.avail').hidden = mode !== 'drug';
+    document.querySelector('.search').hidden = mode === 'cab';
     resEl.innerHTML = ''; sugEl.innerHTML = '';
+    if (was === 'cab' && window.YAK.cabLeave) window.YAK.cabLeave();
+    if (mode === 'cab') {
+      if (location.hash !== '#cab') history.replaceState(null, '', location.pathname + location.search + '#cab');
+      document.title = '우리집 약장';
+      if (window.YAK.cabEnter) window.YAK.cabEnter();
+      return;
+    }
+    document.title = '약 이름으로 성분·카피약 찾기';
     if (!fromHash && location.hash) history.replaceState(null, '', location.pathname + location.search);
     if (mode === 'qd') { qEl.disabled = false; window.YAK.qdEnter(); }
     else if (mode === 'hf') { qEl.disabled = false; ensure().then((ok) => { if (ok) { if (qEl.value.trim()) showSuggest(); else ready(); } }); }
     else if (window.YAK.drugSearch) window.YAK.drugSearch();
     qEl.focus();
   };
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => window.YAK.setMode(b.dataset.mode)));
+  document.querySelectorAll('.tabs button, .cabtab').forEach((b) => b.addEventListener('click', () => window.YAK.setMode(b.dataset.mode)));
+  window.YAK.hfFind = async (q, lim = 30) => {
+    if (!(await ensure())) return [];
+    return search(q).slice(0, lim).map((i) => ({ kind: 'hf', seq: H.p[i][0], name: H.p[i][1], company: H.p[i][2], sub: H.p[i][4].length ? ingText(i, 2) : '' }));
+  };
   let timer;
   qEl.addEventListener('input', () => { if (window.YAK.mode !== 'hf') return; clearTimeout(timer); timer = setTimeout(showSuggest, 150); });
   qEl.addEventListener('keydown', (e) => { if (window.YAK.mode === 'hf' && e.key === 'ArrowDown') { const b = sugEl.querySelector('button'); if (b) { e.preventDefault(); b.focus(); } } });
   sugEl.addEventListener('click', (e) => { if (window.YAK.mode !== 'hf') return; const b = e.target.closest('button[data-h]'); if (!b) return; location.hash = `hf=${encodeURIComponent(H.p[+b.dataset.h][0])}`; });
-  window.addEventListener('hashchange', () => { if (/hf=/.test(location.hash)) route(); else if (window.YAK.mode !== 'drug' && /seq=/.test(location.hash)) { window.YAK.setMode('drug', true); window.YAK.drugRoute(); } });
+  window.addEventListener('hashchange', () => {
+    if (/hf=/.test(location.hash)) route();
+    else if (location.hash === '#cab') window.YAK.setMode('cab', true);
+    else if (window.YAK.mode !== 'drug' && /seq=/.test(location.hash)) { window.YAK.setMode('drug', true); window.YAK.drugRoute(); }
+    else if (window.YAK.mode === 'cab' && !location.hash) window.YAK.setMode('drug', true);
+  });
   if (/hf=/.test(location.hash)) route();
 })();
 </script>
@@ -724,6 +771,14 @@ window.YAK.clampBoxes = (root) => {
     sugEl.innerHTML = ''; statusEl.textContent = '다른 제품을 찾으려면 이름을 다시 입력하세요.';
     showProduct(i); resEl.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
+  window.YAK.qdFind = async (q, lim = 30) => {
+    if (!(await ensure())) return [];
+    return search(q).slice(0, lim).map((i) => ({ kind: 'qd', seq: Q.p[i][0], name: shortName(Q.p[i][1]), company: Q.p[i][2], sub: [Q.cls[Q.p[i][4]], Q.p[i][5].length ? ingText(i, 2) : ''].filter(Boolean).join(' · ') }));
+  };
+  window.YAK.qdInfo = async (seq) => {
+    if (!(await ensure())) return null;
+    const p = Q.p.find((x) => x[0] === seq); return p ? { name: shortName(p[1]), company: p[2] } : null;
+  };
   window.YAK.qdEnter = () => ensure().then((ok) => { if (ok) { if (qEl.value.trim()) showSuggest(); else ready(); } });
   let timer;
   qEl.addEventListener('input', () => { if (!mine()) return; clearTimeout(timer); timer = setTimeout(showSuggest, 150); });
@@ -731,6 +786,16 @@ window.YAK.clampBoxes = (root) => {
   sugEl.addEventListener('click', (e) => { if (!mine()) return; const b = e.target.closest('button[data-q]'); if (!b) return; location.hash = `qd=${encodeURIComponent(Q.p[+b.dataset.q][0])}`; });
   window.addEventListener('hashchange', () => { if (/qd=/.test(location.hash)) route(); });
   if (/qd=/.test(location.hash)) route();
+})();
+</script>
+<script src="cabinet-config.js"></script>
+<script src="cabinet.js"></script>
+<script>
+// 처음 화면: #cab 주소, 앱(?app=1)이나 홈 화면 바로가기로 열면 우리집 약장부터 보여 준다.
+(() => {
+  const app = /[?&]app=1\b/.test(location.search) || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (location.hash === '#cab' || (app && !location.hash)) window.YAK.setMode('cab', true);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>

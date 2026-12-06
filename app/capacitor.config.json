@@ -1,0 +1,19 @@
+{
+  "appId": "io.github.mykimapp.yak",
+  "appName": "우리집 약장",
+  "webDir": "www",
+  "server": {
+    "url": "https://mykim-app.github.io/yak/?app=1#cab",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_yak",
+      "iconColor": "#0D7A58"
+    }
+  }
+}
