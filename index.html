@@ -79,6 +79,20 @@ h1{font-size:clamp(28px,5vw,40px);line-height:1.2;letter-spacing:-0.03em;font-we
 .capsule .a .sub{opacity:.85;font-size:14px;margin-top:2px}
 .capsule .b .ing{font-weight:700;line-height:1.35}
 .capsule .b .ing span{font-weight:500}
+.capsule .b .ing[data-ing]{cursor:pointer;border-radius:6px;padding:0 4px;margin:0 -4px}
+.capsule .b .ing[data-ing]:hover,.capsule .b .ing[data-ing][aria-expanded="true"]{background:rgba(255,255,255,.45)}
+.capsule .b .ing[data-ing]:focus-visible{outline:2px solid #2A2210;outline-offset:1px}
+.capsule .b .ing.has-role{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1.5px}
+.ing-hint{font-size:12px;color:var(--muted);margin:6px 4px 0}
+.ingpop{position:absolute;z-index:50;max-width:min(360px,calc(100vw - 24px));background:var(--card);color:var(--ink);border:1.5px solid var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:14px;line-height:1.55}
+.ingpop h4{margin:0 0 4px;font-size:15px}
+.ingpop .role{font-weight:700;color:var(--green);margin:0 0 6px}
+.ingpop .eff{margin:0 0 6px}
+.ingpop .eff b{font-weight:600;color:var(--muted);font-size:12px;display:block}
+.ingpop .none{color:var(--muted);margin:0 0 6px}
+.ingpop .src{font-size:11.5px;color:var(--muted);margin:6px 0 8px}
+.ingpop .acts{display:flex;gap:8px;flex-wrap:wrap}
+.ingpop .acts button,.ingpop .acts a{font:inherit;font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;border:1.5px solid var(--green);background:var(--green-soft);color:var(--green);cursor:pointer;text-decoration:none}
 @media (max-width:620px){
   .capsule{grid-template-columns:1fr;border-radius:28px}
   .capsule .a,.capsule .b{padding:16px 20px;align-items:center;text-align:center}
@@ -176,7 +190,7 @@ footer p{margin:0 0 6px}
   <footer>
     <p>성분과 함량이 같아도 제형(정제·캡슐·주사 등), 첨가제, 허가받은 효능이 다를 수 있습니다. 약을 바꾸실 때는 의사·약사와 상담하세요.</p>
     <p>'가장 먼저 허가'는 허가일 기준 표시이며, 오리지널 약 여부를 확인한 것은 아닙니다.</p>
-    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.1.0 (2026-12-20)</p>
+    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.2.0 (2026-12-20)</p>
   </footer>
 </div>
 
@@ -390,7 +404,7 @@ window.YAK.clampBoxes = (root) => {
       const plus = [...theirs].filter((g) => !mine.has(g)).map(name);
       return [lack.length ? `없음: <b>${esc(lack.join(', '))}</b>` : '', plus.length ? `대신 들어감: <b>${esc(plus.join(', '))}</b>` : ''].filter(Boolean).join('<br>');
     };
-    const ingLine = ings.map((g) => `<div class="ing">${esc(g.name)} <span>${esc(g.qty ? g.qty + g.unit : '')}</span></div>`).join('');
+    const ingLine = ings.map((g) => `<div class="ing" data-ing="${esc(g.name)}">${esc(g.name)} <span>${esc(g.qty ? g.qty + g.unit : '')}</span></div>`).join('');
 
     resEl.innerHTML = `
       <div class="pick">
@@ -573,7 +587,7 @@ window.YAK.clampBoxes = (root) => {
 
   async function showProduct(i) {
     const p = H.p[i], key = setKey(i);
-    const lines = p[4].map((g, k) => `<div class="ing">${esc(H.ing[g])} <span>${esc(p[5][k] || '')}</span></div>`).join('') || '<div class="ing"><span>기능성 원료 정보 없음</span></div>';
+    const lines = p[4].map((g, k) => `<div class="ing" data-ing="${esc(H.ing[g])}">${esc(H.ing[g])} <span>${esc(p[5][k] || '')}</span></div>`).join('') || '<div class="ing"><span>기능성 원료 정보 없음</span></div>';
     const same = (bySet.get(key) || []).slice().sort((a, b) => (H.p[a][3] || '9').localeCompare(H.p[b][3] || '9'));
     const mine = new Set(p[4]), similar = [];
     if (mine.size >= 2) {
@@ -756,7 +770,7 @@ window.YAK.clampBoxes = (root) => {
 
   async function showProduct(i) {
     const p = Q.p[i], MAX = 150;
-    const lines = p[5].map((g) => `<div class="ing">${esc(Q.ing[g])}</div>`).join('') || `<div class="ing"><span>주성분 정보 없음</span></div>`;
+    const lines = p[5].map((g) => `<div class="ing" data-ing="${esc(Q.ing[g])}">${esc(Q.ing[g])}</div>`).join('') || `<div class="ing"><span>주성분 정보 없음</span></div>`;
     const same = p[5].length ? (bySet.get(setKey(i)) || []).slice().sort(byDateDesc) : [];
     const set = new Set(p[5]), similar = [];
     if (set.size >= 2) {
@@ -946,6 +960,87 @@ window.YAK.clampBoxes = (root) => {
     statusEl.textContent = IDLE; qEl.focus();
   }, true));
   (window.YAK.drugLoading || Promise.resolve()).then(() => { if (window.YAK.mode !== 'cab' && !qEl.value.trim() && !location.hash) statusEl.textContent = IDLE; });
+})();
+</script>
+<script>
+// ── 성분 설명: 캡슐 안 성분에 마우스를 올리거나 누르면 역할을 보여 준다 ──
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const resEl = $('#result'), qEl = $('#q');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+  let R = null, loading = null, pop = null, pinned = null, hoverTm = null;
+  const load = () => loading || (loading = fetch('data/ing-role.json').then((r) => (r.ok ? r.json() : { m: {} })).then((j) => { R = j.m || {}; return R; }).catch(() => (R = {})));
+  const look = (name) => {
+    if (!R) return null;
+    const n = norm(name); if (R[n]) return R[n];
+    const n2 = norm(String(name).replace(/\([^)]*\)/g, '')); return R[n2] || null;
+  };
+  function decorate() {
+    const els = resEl.querySelectorAll('.capsule .ing[data-ing]:not([data-dec])');
+    if (!els.length) return;
+    load().then(() => {
+      els.forEach((el) => {
+        el.dataset.dec = '1'; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', 'false');
+        if (look(el.dataset.ing)) el.classList.add('has-role');
+      });
+      const cap = resEl.querySelector('.capsule');
+      if (cap && !resEl.querySelector('.ing-hint')) cap.insertAdjacentHTML('afterend', '<p class="ing-hint">성분 이름에 마우스를 올리거나 누르면 어떤 역할을 하는 성분인지 볼 수 있습니다.</p>');
+    });
+  }
+  function close() { if (pop) pop.remove(); pop = null; if (pinned) pinned.setAttribute('aria-expanded', 'false'); pinned = null; }
+  function show(el, pin) {
+    const name = el.dataset.ing, r = look(name);
+    if (pop) pop.remove();
+    if (pinned && pinned !== el) pinned.setAttribute('aria-expanded', 'false');
+    pop = document.createElement('div'); pop.className = 'ingpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', `${name} 설명`);
+    const role = r && r[0], eff = r && r[1];
+    pop.innerHTML = `<h4>${esc(name)}</h4>`
+      + (role ? `<p class="role">${esc(role)}</p>` : '')
+      + (eff ? `<p class="eff"><b>이 성분 하나만 든 약의 효능(식약처)</b>${esc(eff)}</p>` : '')
+      + (!role && !eff ? '<p class="none">이 성분의 설명 자료가 아직 없습니다. 아래 버튼으로 이 성분이 든 제품을 찾아 효능을 확인해 보세요.</p>' : '')
+      + (role ? '<p class="src">역할은 일반적인 약효 분류이며, 실제 효능은 제품 허가사항을 따릅니다.</p>' : '')
+      + `<div class="acts"><button type="button" data-find>이 성분이 든 제품 찾기</button>${pin ? '<button type="button" data-close>닫기</button>' : ''}</div>`;
+    document.body.appendChild(pop);
+    const b = el.getBoundingClientRect(), pw = pop.offsetWidth;
+    let left = window.scrollX + b.left, top = window.scrollY + b.bottom + 8;
+    left = Math.max(window.scrollX + 12, Math.min(left, window.scrollX + document.documentElement.clientWidth - pw - 12));
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    pop.querySelector('[data-find]').addEventListener('click', () => {
+      const n = String(name).replace(/\([^)]*\)/g, '').trim();
+      close();
+      if (location.hash) history.pushState(null, '', location.pathname + location.search);
+      resEl.innerHTML = ''; const co = $('#qco'); if (co) co.value = '';
+      qEl.value = n; qEl.dispatchEvent(new Event('input', { bubbles: true }));
+      window.scrollTo({ top: 0, behavior: 'smooth' }); qEl.focus();
+    });
+    const c = pop.querySelector('[data-close]'); if (c) c.addEventListener('click', () => { const el2 = pinned; close(); if (el2) el2.focus(); });
+    pop.addEventListener('mouseenter', () => clearTimeout(hoverTm));
+    pop.addEventListener('mouseleave', () => { if (!pinned) hoverTm = setTimeout(close, 200); });
+    if (pin) { pinned = el; el.setAttribute('aria-expanded', 'true'); }
+  }
+  new MutationObserver(() => { decorate(); if (pop && !document.body.contains(pinned || pop)) close(); if (pinned && !resEl.contains(pinned)) close(); }).observe(resEl, { childList: true, subtree: true });
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  resEl.addEventListener('mouseover', (e) => {
+    if (!fine || pinned) return; const el = e.target.closest('.capsule .ing[data-ing]'); if (!el) return;
+    clearTimeout(hoverTm); load().then(() => show(el, false));
+  });
+  resEl.addEventListener('mouseout', (e) => {
+    if (!fine || pinned) return; const el = e.target.closest('.capsule .ing[data-ing]'); if (!el || el.contains(e.relatedTarget)) return;
+    hoverTm = setTimeout(close, 250);
+  });
+  resEl.addEventListener('click', (e) => {
+    const el = e.target.closest('.capsule .ing[data-ing]'); if (!el) return;
+    if (pinned === el) { close(); return; }
+    load().then(() => show(el, true));
+  });
+  resEl.addEventListener('keydown', (e) => {
+    const el = e.target.closest('.capsule .ing[data-ing]'); if (!el) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pinned === el) close(); else load().then(() => show(el, true)); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) { const el = pinned; close(); if (el) el.focus(); } });
+  document.addEventListener('click', (e) => { if (pinned && pop && !pop.contains(e.target) && !e.target.closest('.capsule .ing[data-ing]')) close(); });
+  window.addEventListener('hashchange', close);
 })();
 </script>
 <script src="cabinet-config.js"></script>
