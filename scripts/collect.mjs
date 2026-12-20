@@ -2,6 +2,7 @@
 // 주성분 API는 성분명으로 검색하는 기능이 없어서, 전체를 미리 받아 두고 화면에서 찾는 방식을 쓴다.
 // 실행: DATA_GO_KR_KEY=발급받은_인증키 node scripts/collect.mjs
 import { writeFile, readFile, mkdir, rm } from 'node:fs/promises';
+import { ING_DICT } from './ing-dict.mjs';
 
 // 붙여 넣을 때 섞여 들어간 앞뒤 공백·줄바꿈을 없앤다.
 const KEY = (process.env.DATA_GO_KR_KEY || '').replace(/\s+/g, '');
@@ -283,6 +284,45 @@ async function buildHealth(rows, stamp) {
 const QD_BASE = process.env.QD_BASE || 'https://apis.data.go.kr/1471000/QdrgPrdtPrmsnInfoService03';
 const QD_SHARDS = 64; // 웹 화면 올리기 한도(100개)를 넘지 않게
 const qdShard = (k) => shardOf(k) % QD_SHARDS;
+// ── 성분 역할: 화면에서 성분에 마우스를 올리거나 누르면 보여 줄 짧은 설명 ──
+// 1) 그 성분 하나만 든 의약품의 효능(식약처 e약은요·허가사항)  2) 성분 역할 사전(ing-dict.mjs)
+const ROLE_SALT = /(염산염|브롬화수소산염|황산염|말레산염|타르타르산염|인산염|질산염|메실산염|베실산염|푸마르산염|숙신산염|아세트산염|시트르산염|나트륨|칼륨|칼슘|마그네슘|수화물|무수물|\([^)]*\)|\s)+$/;
+const roleNorm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+const roleBase = (s) => roleNorm(String(s || '').replace(/\([^)]*\)/g, '')).replace(ROLE_SALT, '').replace(ROLE_SALT, '').replace(/^(dl-|l-|d-)/, '');
+const DICT_KEYS = Object.keys(ING_DICT).sort((a, b) => b.length - a.length).map((k) => [roleNorm(k), ING_DICT[k]]);
+function dictRole(name) { const n = roleNorm(name); const hit = DICT_KEYS.find(([k]) => n.includes(k)); return hit ? hit[1] : ''; }
+function roleEff(t) {
+  t = squash(t).replace(/^이\s*약은\s*/, '').replace(/에\s*사용합니다\.?$/, '').replace(/^[:：\s]+/, '');
+  t = t.replace(/^(?:1\s*[).]|①|가\.)\s*/, '').split(/\s(?:2\s*[).]|②|나\.)\s/)[0]; // 여러 항목이면 첫 항목만
+  return shorten(t, 120);
+}
+async function buildIngRoles(ingList, comboInfo, stamp) {
+  const byCode = new Map(), byBase = new Map();
+  for (const [key, [eff, , src]] of comboInfo) {
+    if (!eff || key.includes(';')) continue;
+    const i = +key.split(':')[0], cand = [src, roleEff(eff)];
+    const better = (a, b) => !a || b[0] < a[0] || (b[0] === a[0] && b[1].length < a[1].length);
+    if (better(byCode.get(i), cand)) byCode.set(i, cand);
+    const b = roleBase(ingList[i][1]);
+    if (b && better(byBase.get(b), cand)) byBase.set(b, cand);
+  }
+  const names = new Map(); // 표시 이름 → 코드(없으면 -1)
+  ingList.forEach(([, nm], i) => names.set(nm, i));
+  try { const q = JSON.parse(await readFile('data/qd.json', 'utf8')); q.ing.forEach((nm) => { if (!names.has(nm)) names.set(nm, -1); }); } catch {}
+  const m = {}; let withEff = 0;
+  for (const [nm, i] of names) {
+    const e = (i >= 0 && byCode.get(i)) || byBase.get(roleBase(nm));
+    const eff = e ? e[1] : '';
+    const role = dictRole(nm);
+    if (!eff && !role) continue;
+    if (eff) withEff++;
+    m[roleNorm(nm)] = [role, eff];
+  }
+  await writeFile('data/ing-role.json', JSON.stringify({ v: 1, updated: stamp, m }));
+  console.log(`성분 역할: ${Object.keys(m).length.toLocaleString()}종(단일제 효능 ${withEff.toLocaleString()}종)`);
+  return Object.keys(m).length;
+}
+
 async function collectQuasi(stamp) {
   let rows;
   try { rows = await fetchAll('getQdrgPrdtPrmsnInfoInq03', '의약외품', QD_BASE, true); }
@@ -461,13 +501,14 @@ async function main() {
 
   const hfCount = await collectHealth(new Date().toISOString());
   const qdCount = await collectQuasi(new Date().toISOString());
+  const roleCount = await buildIngRoles(ingList, info, new Date().toISOString());
   const out = { v: 3, updated: new Date().toISOString(), hf: !!hfCount, qd: !!qdCount, otcSupply: !!supplied, ing: ingList, units: unitList, p, c };
   await mkdir('data', { recursive: true });
   await writeFile('data/drugs.json', JSON.stringify(out));
   const bars = await writeBarcodes(new Set(p.map((x) => x[0])), out.updated);
   await writeFile('data/meta.json', JSON.stringify({
     updated: out.updated, products: p.length, ingredients: ingList.length,
-    sourceList: list.length, sourceIngredientRows: mcpn.length, cancelledExcluded: KEEP_CANCELLED ? 0 : cancelled, otcSupplied: supplied ? supplied.size : null, infoCombos: info.size, barcodes: bars,
+    sourceList: list.length, sourceIngredientRows: mcpn.length, cancelledExcluded: KEEP_CANCELLED ? 0 : cancelled, otcSupplied: supplied ? supplied.size : null, infoCombos: info.size, ingRoles: roleCount, barcodes: bars,
   }, null, 2));
   console.log(`완료: 제품 ${p.length.toLocaleString()}개, 성분 ${ingList.length.toLocaleString()}종, ${((Date.now() - t0) / 60000).toFixed(1)}분`);
 }
