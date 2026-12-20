@@ -129,6 +129,15 @@ details.strength summary span{color:var(--muted);font-weight:500}
 footer{margin-top:56px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
 footer p{margin:0 0 6px}
 @media (prefers-reduced-motion:no-preference){ .pick{animation:rise .25s ease-out} @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}} }
+.kbadge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:6px;vertical-align:2px;white-space:nowrap}
+.kbadge.drug{background:var(--green-soft);color:var(--green)}
+.kbadge.qd{background:#E4EEFB;color:#1F5FA8}
+.kbadge.hf{background:var(--capsule-soft);color:#8A5A00}
+@media (prefers-color-scheme:dark){ .kbadge.qd{background:#1C2C40;color:#8DB8EC} .kbadge.hf{color:#E9B04A} }
+.kchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px 0}
+.kchips button{font:inherit;font-size:13px;padding:3px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.kchips button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.kchips button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 .tabbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 22px}
 .tabbar .tabs{margin:0}
 .cabtab{font:inherit;font-weight:700;font-size:15px;padding:10px 18px;border-radius:999px;border:2px solid var(--green);background:var(--green-soft);color:var(--green);cursor:pointer;white-space:nowrap}
@@ -142,18 +151,16 @@ footer p{margin:0 0 6px}
 <div class="wrap">
   <div class="tabbar">
     <div class="tabs" role="tablist" aria-label="찾을 종류">
-      <button type="button" role="tab" aria-selected="true" data-mode="drug">의약품</button>
-      <button type="button" role="tab" aria-selected="false" data-mode="qd">의약외품</button>
-      <button type="button" role="tab" aria-selected="false" data-mode="hf">건강기능식품</button>
+      <button type="button" role="tab" aria-selected="true" data-mode="drug">🔍 약·제품 찾기</button>
     </div>
     <button type="button" class="cabtab" data-mode="cab" aria-pressed="false">💊 우리집 약장</button>
   </div>
-  <h1 id="h1">약 이름을 넣으면<br>성분과 카피약이 나옵니다</h1>
-  <p class="lead" id="lead">제품 이름(예: 타이레놀, 리피토)이나 성분 이름으로 찾으세요.</p>
+  <h1 id="h1">이름만 넣으면<br>성분과 비슷한 제품이 나옵니다</h1>
+  <p class="lead" id="lead">의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요.</p>
 
   <div class="search" role="search">
-    <input id="q" type="search" autocomplete="off" placeholder="약 이름 입력" aria-label="약 이름" aria-controls="suggest" disabled>
-    <label class="avail"><input type="checkbox" id="onlyAvail" checked> 시중에서 구할 수 있는 제품만 <small id="availNote">(수출용 제외)</small></label>
+    <input id="q" type="search" autocomplete="off" placeholder="약·제품 이름 입력" aria-label="약·제품 이름" aria-controls="suggest" disabled>
+    <label class="avail"><input type="checkbox" id="onlyAvail" checked> 시중에서 구할 수 있는 의약품만 <small id="availNote">(수출용 제외)</small></label>
     <div id="status" class="status" aria-live="polite">자료를 불러오는 중입니다…</div>
     <ul id="suggest" class="suggest"></ul>
   </div>
@@ -477,9 +484,10 @@ window.YAK.clampBoxes = (root) => {
     const i = seqIdx.get(seq); if (i == null) return null;
     return { name: D.p[i][1], company: D.p[i][2], ing: ingShort(i), kind: KIND[D.p[i][4]] || '' };
   };
-  window.YAK.drugFind = async (q, lim = 30) => {
+  window.YAK.drugNear = (q) => (D ? nearNames(q) : []);
+  window.YAK.drugFind = async (q, lim = 30, strict = false) => {
     await window.YAK.drugLoading; if (!D) return [];
-    return search(q).filter((i) => !(D.p[i][5] & 1)).slice(0, lim).map((i) => ({ kind: 'drug', seq: D.p[i][0], name: D.p[i][1], company: D.p[i][2], sub: ingShort(i) }));
+    return search(q).filter((i) => (strict ? keep(i) : !(D.p[i][5] & 1))).slice(0, lim).map((i) => ({ kind: 'drug', seq: D.p[i][0], name: D.p[i][1], company: D.p[i][2], sub: ingShort(i) }));
   };
   window.YAK.drugLoading = load();
 })();
@@ -786,6 +794,112 @@ window.YAK.clampBoxes = (root) => {
   sugEl.addEventListener('click', (e) => { if (!mine()) return; const b = e.target.closest('button[data-q]'); if (!b) return; location.hash = `qd=${encodeURIComponent(Q.p[+b.dataset.q][0])}`; });
   window.addEventListener('hashchange', () => { if (/qd=/.test(location.hash)) route(); });
   if (/qd=/.test(location.hash)) route();
+})();
+</script>
+<script>
+// ── 통합 검색: 종류를 몰라도 의약품·의약외품·건강기능식품을 한 번에 찾는다 ──
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const qEl = $('#q'), statusEl = $('#status'), sugEl = $('#suggest');
+  const KN = { drug: '의약품', qd: '의약외품', hf: '건강기능식품' };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const n = (s) => String(s).toLowerCase().replace(/\s+/g, '');
+  const H1 = '이름만 넣으면<br>성분과 비슷한 제품이 나옵니다';
+  const LEAD = '의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요.';
+  const IDLE = '의약품·의약외품·건강기능식품을 함께 찾습니다.';
+
+  // 세 종류를 함께 찾아 이름이 잘 맞는 순서로 합친다. 다 받기 전이라도 받은 것부터 onPart로 알려 준다.
+  async function allFind(q, lim = 40, strict = false, onPart) {
+    const t = n(q), got = { drug: [], qd: [], hf: [] }, done = new Set();
+    const merge = () => {
+      const all = [];
+      for (const k of ['drug', 'qd', 'hf']) got[k].forEach((x, r) => {
+        const nm = n(x.name), pos = nm.indexOf(t);
+        all.push({ ...x, _s: pos < 0 ? 1000 + r : pos * 10 + Math.min(nm.length, 60) / 100 + r / 1000 });
+      });
+      return all.sort((a, b) => a._s - b._s);
+    };
+    const finders = { drug: (x) => window.YAK.drugFind(x, 100000, strict), qd: (x) => window.YAK.qdFind(x, 100000), hf: (x) => window.YAK.hfFind(x, 100000) };
+    await Promise.all(Object.entries(finders).map(async ([k, f]) => {
+      try { got[k] = (f && (await f(q))) || []; } catch { got[k] = []; }
+      done.add(k); if (onPart) onPart(merge(), got, done);
+    }));
+    return lim ? merge().slice(0, lim) : merge();
+  }
+  window.YAK.allFind = allFind;
+
+  let seqNo = 0, filter = 'all', last = null;
+  function render(list, got, done) {
+    const q = qEl.value.trim();
+    const counts = { drug: got.drug.length, qd: got.qd.length, hf: got.hf.length };
+    const total = counts.drug + counts.qd + counts.hf;
+    const waiting = ['drug', 'qd', 'hf'].filter((k) => !done.has(k));
+    if (filter !== 'all' && !counts[filter] && done.size === 3) filter = 'all';
+    const shown = filter === 'all' ? list : list.filter((x) => x.kind === filter);
+    if (!total) {
+      if (waiting.length) { statusEl.textContent = '찾는 중입니다…'; sugEl.innerHTML = ''; return; }
+      const near = window.YAK.drugNear ? window.YAK.drugNear(q) : [];
+      statusEl.innerHTML = `'${esc(q)}'(으)로 찾은 제품이 없습니다.` + (near.length
+        ? `<div class="typo">혹시 이 제품인가요? ${near.map((w) => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>`
+        : ' 이름 일부만 넣거나 성분 이름으로 찾아 보세요.');
+      statusEl.querySelectorAll('.typo button').forEach((b) => b.addEventListener('click', () => { qEl.value = b.dataset.w; run(); }));
+      sugEl.innerHTML = ''; return;
+    }
+    statusEl.innerHTML = `${total.toLocaleString()}개 제품이 있습니다.${waiting.length ? ` <small>(${waiting.map((k) => KN[k]).join('·')} 찾는 중…)</small>` : ' 하나를 고르세요.'}`
+      + `<div class="kchips" role="group" aria-label="종류별로 보기"><button type="button" data-f="all" aria-pressed="${filter === 'all'}">전체 ${total.toLocaleString()}</button>`
+      + ['drug', 'qd', 'hf'].filter((k) => counts[k]).map((k) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${KN[k]} ${counts[k].toLocaleString()}</button>`).join('') + '</div>';
+    statusEl.querySelectorAll('.kchips button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; render(...last); }));
+    const LIMIT = 40;
+    sugEl.innerHTML = shown.slice(0, LIMIT).map((x, i) => `<li><button type="button" data-u="${i}"><span class="left"><span class="nm"><span class="kbadge ${x.kind}">${KN[x.kind]}</span>${esc(x.name)}</span>${x.sub ? `<span class="cp">${esc(x.sub)}</span>` : ''}</span><span class="co">${esc(x.company)}</span></button></li>`).join('')
+      + (shown.length > LIMIT ? `<li class="more">그 밖에 ${(shown.length - LIMIT).toLocaleString()}개가 더 있습니다. 이름을 더 넣어 좁혀 보세요.</li>` : '');
+    sugEl._list = shown;
+  }
+  async function run() {
+    const my = ++seqNo, q = qEl.value.trim();
+    if (!q) { sugEl.innerHTML = ''; statusEl.textContent = IDLE; return; }
+    await allFind(q, 0, $('#onlyAvail').checked, (list, got, done) => { if (my !== seqNo) return; last = [list, got, done]; render(list, got, done); });
+  }
+  function open(x) {
+    const hash = '#' + ({ drug: 'seq', qd: 'qd', hf: 'hf' })[x.kind] + '=' + encodeURIComponent(x.seq);
+    qEl.value = ''; sugEl.innerHTML = '';
+    if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = hash;
+  }
+
+  // 각 종류별 검색창 동작보다 먼저 받아서 통합 검색으로 처리한다.
+  let tm;
+  document.addEventListener('input', (e) => {
+    if (e.target !== qEl || window.YAK.mode === 'cab') return;
+    e.stopPropagation(); filter = 'all'; clearTimeout(tm); tm = setTimeout(run, 150);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.target !== qEl || window.YAK.mode === 'cab') return;
+    if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); const b = sugEl.querySelector('button[data-u]'); if (b) b.click(); }
+    if (e.key === 'ArrowDown') { e.stopPropagation(); e.preventDefault(); const b = sugEl.querySelector('button'); if (b) b.focus(); }
+  }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('#suggest button[data-u]'); if (!b) return;
+    e.stopPropagation(); const x = (sugEl._list || [])[+b.dataset.u]; if (x) open(x);
+  }, true);
+  $('#onlyAvail').addEventListener('change', () => { if (qEl.value.trim()) run(); });
+
+  // 화면 전환 때 제목·안내는 통합 문구로 유지하고, 종류별 검색 목록이 다시 뜨지 않게 한다.
+  const orig = window.YAK.setMode;
+  window.YAK.setMode = (mode, fromHash) => {
+    orig(mode, fromHash);
+    if (mode === 'cab') return;
+    $('#h1').innerHTML = H1; $('#lead').textContent = LEAD; qEl.placeholder = '약·제품 이름 입력'; qEl.disabled = false;
+    document.querySelector('.avail').hidden = false;
+    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', 'true'));
+    document.title = '약·제품 성분 찾기';
+    if (!qEl.value.trim()) setTimeout(() => { if (!qEl.value.trim() && !location.hash) statusEl.textContent = IDLE; }, 0);
+  };
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopImmediatePropagation();
+    if (window.YAK.mode === 'cab') { history.replaceState(null, '', location.pathname + location.search); window.YAK.setMode('drug'); }
+    else { if (location.hash) history.replaceState(null, '', location.pathname + location.search); document.querySelector('#result').innerHTML = ''; }
+    statusEl.textContent = IDLE; qEl.focus();
+  }, true));
+  (window.YAK.drugLoading || Promise.resolve()).then(() => { if (window.YAK.mode !== 'cab' && !qEl.value.trim() && !location.hash) statusEl.textContent = IDLE; });
 })();
 </script>
 <script src="cabinet-config.js"></script>

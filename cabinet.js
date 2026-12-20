@@ -358,26 +358,23 @@
 
   // ─ 이름으로 찾아 고르기 ─
   function pickProduct(pre, note) {
-    let kind = 'drug';
     openDlg('제품 고르기', `
       ${note ? `<p class="cab-note">${esc(note)}</p>` : ''}
       <div class="cab-find">
-        <div class="cab-kinds" role="group" aria-label="종류">${['drug', 'qd', 'hf', 'rx'].map((k) => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${KIND_NAME[k]}</button>`).join('')}</div>
-        <input id="cabQ" type="search" autocomplete="off" placeholder="제품 이름이나 성분 (예: 타이레놀)" aria-label="제품 이름">
+        <input id="cabQ" type="search" autocomplete="off" placeholder="제품 이름이나 성분 (예: 타이레놀, 박카스, 루테인)" aria-label="제품 이름">
+        <p class="cab-note">의약품·의약외품·건강기능식품을 함께 찾습니다.</p>
         <ul class="cab-res" id="cabRes"></ul>
-        <p class="cab-note">목록에 없거나 병원에서 받은 조제약은 이름만 넣고 <button type="button" class="cab-link" id="cabFree">직접 입력으로 등록</button>할 수 있습니다.</p>
+        <p class="cab-note">병원에서 받은 조제약은 <button type="button" class="cab-link" id="cabRx">조제약으로 등록</button>, 목록에 없는 제품은 이름만 넣고 <button type="button" class="cab-link" id="cabFree">직접 입력으로 등록</button>할 수 있습니다.</p>
       </div>`);
     const q = $('#cabQ', dlg), res = $('#cabRes', dlg);
     let tm, seqNo = 0;
     const run = async () => {
       const my = ++seqNo, t = q.value.trim();
-      if (kind === 'rx') { res.innerHTML = ''; return; }
       if (t.length < 1) { res.innerHTML = ''; return; }
       res.innerHTML = '<li class="cab-note">찾는 중…</li>';
-      const finder = { drug: window.YAK.drugFind, qd: window.YAK.qdFind, hf: window.YAK.hfFind }[kind];
-      const list = finder ? await finder(t, 30) : [];
+      const list = window.YAK.allFind ? await window.YAK.allFind(t, 40) : [];
       if (my !== seqNo) return;
-      res.innerHTML = list.length ? list.map((p, i) => `<li><button type="button" data-i="${i}"><div class="nm">${esc(p.name)}</div><div class="sub">${esc([p.company, p.sub].filter(Boolean).join(' · '))}</div></button></li>`).join('') : '<li class="cab-note">찾은 제품이 없습니다. 이름 일부만 넣어 보세요.</li>';
+      res.innerHTML = list.length ? list.map((p, i) => `<li><button type="button" data-i="${i}"><div class="nm"><span class="kbadge ${p.kind}">${KIND_NAME[p.kind]}</span>${esc(p.name)}</div><div class="sub">${esc([p.company, p.sub].filter(Boolean).join(' · '))}</div></button></li>`).join('') : '<li class="cab-note">찾은 제품이 없습니다. 이름 일부만 넣거나 직접 입력으로 등록하세요.</li>';
       res.querySelectorAll('button[data-i]').forEach((b) => { b.onclick = async () => {
         const p = list[+b.dataset.i];
         if (pre.barcode) { const prod = { kind: p.kind, seq: p.seq, name: p.name, company: p.company }; codes.set(pre.barcode, prod); try { await store().learn(pre.barcode, prod); if (cloud()) await Local.learn(pre.barcode, prod); } catch {} }
@@ -385,12 +382,8 @@
       }; });
     };
     q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 160); });
-    dlg.querySelectorAll('.cab-kinds button').forEach((b) => { b.onclick = () => {
-      kind = b.dataset.k; dlg.querySelectorAll('.cab-kinds button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      if (kind === 'rx') { form({ ...pre, kind: 'rx', name: q.value.trim() }, true); return; }
-      run(); q.focus();
-    }; });
-    $('#cabFree', dlg).onclick = () => form({ ...pre, kind: kind === 'rx' ? 'rx' : 'etc', name: q.value.trim() }, true);
+    $('#cabRx', dlg).onclick = () => form({ ...pre, kind: 'rx', name: q.value.trim() }, true);
+    $('#cabFree', dlg).onclick = () => form({ ...pre, kind: 'etc', name: q.value.trim() }, true);
     setTimeout(() => q.focus(), 50);
   }
 
