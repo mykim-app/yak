@@ -1,14 +1,15 @@
 {
-  "updated": "2026-12-14T08:28:11.557Z",
-  "products": 34659,
-  "ingredients": 5494,
-  "sourceList": 42670,
-  "sourceIngredientRows": 125189,
-  "cancelledExcluded": 7491,
-  "otcSupplied": 4739,
-  "infoCombos": 9426,
+  "updated": "2026-12-20T21:38:52.870Z",
+  "products": 34650,
+  "ingredients": 5487,
+  "sourceList": 42645,
+  "sourceIngredientRows": 125143,
+  "cancelledExcluded": 7474,
+  "otcSupplied": 4735,
+  "infoCombos": 9431,
+  "ingRoles": 3425,
   "barcodes": {
-    "drug": 130013,
+    "drug": 130032,
     "quasi": 0
   }
 }
