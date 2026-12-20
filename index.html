@@ -83,6 +83,13 @@ h1{font-size:clamp(28px,5vw,40px);line-height:1.2;letter-spacing:-0.03em;font-we
 .capsule .b .ing[data-ing]:hover,.capsule .b .ing[data-ing][aria-expanded="true"]{background:rgba(255,255,255,.45)}
 .capsule .b .ing[data-ing]:focus-visible{outline:2px solid #2A2210;outline-offset:1px}
 .capsule .b .ing.has-role{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-thickness:1.5px}
+section.group.fold .ghead{cursor:pointer;user-select:none;position:relative;padding-right:84px}
+section.group.fold .ghead:hover h2{color:var(--green)}
+section.group.fold .ghead:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:6px}
+section.group.fold .fold-btn{position:absolute;right:0;bottom:10px;font-size:13px;font-weight:700;color:var(--green);border:1.5px solid var(--green);border-radius:999px;padding:2px 12px;background:var(--green-soft);white-space:nowrap}
+section.group.fold.closed > :not(.ghead){display:none}
+section.group.fold.closed .ghead p{display:none}
+section.group.fold.closed{margin-top:24px}
 .ing-hint{font-size:12px;color:var(--muted);margin:6px 4px 0}
 .ingpop{position:absolute;z-index:50;max-width:min(360px,calc(100vw - 24px));background:var(--card);color:var(--ink);border:1.5px solid var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:14px;line-height:1.55}
 .ingpop h4{margin:0 0 4px;font-size:15px}
@@ -190,7 +197,7 @@ footer p{margin:0 0 6px}
   <footer>
     <p>성분과 함량이 같아도 제형(정제·캡슐·주사 등), 첨가제, 허가받은 효능이 다를 수 있습니다. 약을 바꾸실 때는 의사·약사와 상담하세요.</p>
     <p>'가장 먼저 허가'는 허가일 기준 표시이며, 오리지널 약 여부를 확인한 것은 아닙니다.</p>
-    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.2.0 (2026-12-20)</p>
+    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.3.0 (2026-12-20)</p>
   </footer>
 </div>
 
@@ -1043,6 +1050,36 @@ window.YAK.clampBoxes = (root) => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) { const el = pinned; close(); if (el) el.focus(); } });
   document.addEventListener('click', (e) => { if (pinned && pop && !pop.contains(e.target) && !e.target.closest('.capsule .ing[data-ing]')) close(); });
   window.addEventListener('hashchange', close);
+})();
+</script>
+<script>
+// ── 비교 목록 접기: 상세 화면의 목록(카피약·비슷한 제품·같은 종류 등)은 처음에 접어 두고 제목을 누르면 펼친다 ──
+(() => {
+  const resEl = document.querySelector('#result');
+  const setOpen = (sec, open) => {
+    sec.classList.toggle('closed', !open);
+    const h = sec.querySelector('.ghead'); h.setAttribute('aria-expanded', String(open));
+    sec.querySelector('.fold-btn').textContent = open ? '접기 ▴' : '펼치기 ▾';
+  };
+  function fold() {
+    resEl.querySelectorAll('section.group:not(.fold)').forEach((sec) => {
+      const h = sec.querySelector('.ghead'); if (!h) return;
+      sec.classList.add('fold');
+      h.setAttribute('role', 'button'); h.tabIndex = 0;
+      h.insertAdjacentHTML('beforeend', '<span class="fold-btn" aria-hidden="true"></span>');
+      setOpen(sec, false);
+    });
+  }
+  new MutationObserver(fold).observe(resEl, { childList: true, subtree: true });
+  resEl.addEventListener('click', (e) => {
+    const h = e.target.closest('section.group.fold > .ghead'); if (!h) return;
+    const sec = h.parentElement; setOpen(sec, sec.classList.contains('closed'));
+  });
+  resEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const h = e.target.closest('section.group.fold > .ghead'); if (!h || e.target !== h) return;
+    e.preventDefault(); const sec = h.parentElement; setOpen(sec, sec.classList.contains('closed'));
+  });
 })();
 </script>
 <script src="cabinet-config.js"></script>
