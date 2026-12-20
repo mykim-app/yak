@@ -45,6 +45,11 @@ h1{font-size:clamp(28px,5vw,40px);line-height:1.2;letter-spacing:-0.03em;font-we
 .search input{width:100%;font:inherit;font-size:20px;font-weight:600;padding:18px 22px;border-radius:999px;
   border:2px solid var(--ink);background:var(--card);color:var(--ink);outline:none}
 .search input:focus-visible{border-color:var(--green);box-shadow:0 0 0 4px var(--green-soft)}
+.cobox{display:flex;align-items:center;gap:10px;margin:10px 0 0;flex-wrap:wrap}
+.cobox label{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;padding-left:8px}
+.cobox input{flex:1;min-width:220px;font:inherit;font-size:16px;padding:10px 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);outline:none}
+.cobox input:focus-visible{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.cochips .colabel{font-size:13px;color:var(--muted);align-self:center}
 .avail{display:inline-flex;align-items:center;gap:8px;margin:12px 6px 0;font-size:15px;cursor:pointer;user-select:none}
 .avail input{width:18px;height:18px;accent-color:var(--green);margin:0}
 .avail small{color:var(--muted);font-size:13px}
@@ -156,10 +161,11 @@ footer p{margin:0 0 6px}
     <button type="button" class="cabtab" data-mode="cab" aria-pressed="false">💊 우리집 약장</button>
   </div>
   <h1 id="h1">이름만 넣으면<br>성분과 비슷한 제품이 나옵니다</h1>
-  <p class="lead" id="lead">의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요.</p>
+  <p class="lead" id="lead">의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣고, 제조사로만 찾을 수도 있습니다.</p>
 
   <div class="search" role="search">
     <input id="q" type="search" autocomplete="off" placeholder="약·제품 이름 입력" aria-label="약·제품 이름" aria-controls="suggest" disabled>
+    <div class="cobox"><label for="qco">제조사로 찾기</label><input id="qco" type="search" autocomplete="off" placeholder="회사 이름 (예: 동아제약, 유한, 종근당) — 비워 두면 모든 회사" aria-controls="suggest"></div>
     <label class="avail"><input type="checkbox" id="onlyAvail" checked> 시중에서 구할 수 있는 의약품만 <small id="availNote">(수출용 제외)</small></label>
     <div id="status" class="status" aria-live="polite">자료를 불러오는 중입니다…</div>
     <ul id="suggest" class="suggest"></ul>
@@ -170,7 +176,7 @@ footer p{margin:0 0 6px}
   <footer>
     <p>성분과 함량이 같아도 제형(정제·캡슐·주사 등), 첨가제, 허가받은 효능이 다를 수 있습니다. 약을 바꾸실 때는 의사·약사와 상담하세요.</p>
     <p>'가장 먼저 허가'는 허가일 기준 표시이며, 오리지널 약 여부를 확인한 것은 아닙니다.</p>
-    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span></p>
+    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.1.0 (2026-12-20)</p>
   </footer>
 </div>
 
@@ -485,6 +491,19 @@ window.YAK.clampBoxes = (root) => {
     return { name: D.p[i][1], company: D.p[i][2], ing: ingShort(i), kind: KIND[D.p[i][4]] || '' };
   };
   window.YAK.drugNear = (q) => (D ? nearNames(q) : []);
+  // 제조·수입 회사 이름으로 찾기
+  window.YAK.drugCoFind = async (co, lim = 100000, strict = false) => {
+    await window.YAK.drugLoading; if (!D) return [];
+    const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
+    const t = coNorm(co); if (!t) return [];
+    const out = [];
+    for (let i = 0; i < D.p.length && out.length < lim; i++) {
+      if (!coNorm(D.p[i][2]).includes(t)) continue;
+      if (strict ? !keep(i) : (D.p[i][5] & 1)) continue;
+      out.push({ kind: 'drug', seq: D.p[i][0], name: D.p[i][1], company: D.p[i][2], sub: ingShort(i) });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  };
   window.YAK.drugFind = async (q, lim = 30, strict = false) => {
     await window.YAK.drugLoading; if (!D) return [];
     return search(q).filter((i) => (strict ? keep(i) : !(D.p[i][5] & 1))).slice(0, lim).map((i) => ({ kind: 'drug', seq: D.p[i][0], name: D.p[i][1], company: D.p[i][2], sub: ingShort(i) }));
@@ -633,6 +652,14 @@ window.YAK.clampBoxes = (root) => {
     qEl.focus();
   };
   document.querySelectorAll('.tabs button, .cabtab').forEach((b) => b.addEventListener('click', () => window.YAK.setMode(b.dataset.mode)));
+  window.YAK.hfCoFind = async (co, lim = 100000) => {
+    if (!(await ensure())) return [];
+    const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
+    const t = coNorm(co); if (!t) return [];
+    const out = [];
+    for (let i = 0; i < H.p.length && out.length < lim; i++) if (coNorm(H.p[i][2]).includes(t)) out.push({ kind: 'hf', seq: H.p[i][0], name: H.p[i][1], company: H.p[i][2], sub: H.p[i][4].length ? ingText(i, 2) : '' });
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  };
   window.YAK.hfFind = async (q, lim = 30) => {
     if (!(await ensure())) return [];
     return search(q).slice(0, lim).map((i) => ({ kind: 'hf', seq: H.p[i][0], name: H.p[i][1], company: H.p[i][2], sub: H.p[i][4].length ? ingText(i, 2) : '' }));
@@ -783,6 +810,14 @@ window.YAK.clampBoxes = (root) => {
     if (!(await ensure())) return [];
     return search(q).slice(0, lim).map((i) => ({ kind: 'qd', seq: Q.p[i][0], name: shortName(Q.p[i][1]), company: Q.p[i][2], sub: [Q.cls[Q.p[i][4]], Q.p[i][5].length ? ingText(i, 2) : ''].filter(Boolean).join(' · ') }));
   };
+  window.YAK.qdCoFind = async (co, lim = 100000) => {
+    if (!(await ensure())) return [];
+    const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
+    const t = coNorm(co); if (!t) return [];
+    const out = [];
+    for (let i = 0; i < Q.p.length && out.length < lim; i++) if (coNorm(Q.p[i][2]).includes(t)) out.push({ kind: 'qd', seq: Q.p[i][0], name: shortName(Q.p[i][1]), company: Q.p[i][2], sub: [Q.cls[Q.p[i][4]], Q.p[i][5].length ? ingText(i, 2) : ''].filter(Boolean).join(' · ') });
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  };
   window.YAK.qdInfo = async (seq) => {
     if (!(await ensure())) return null;
     const p = Q.p.find((x) => x[0] === seq); return p ? { name: shortName(p[1]), company: p[2] } : null;
@@ -805,12 +840,14 @@ window.YAK.clampBoxes = (root) => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n = (s) => String(s).toLowerCase().replace(/\s+/g, '');
   const H1 = '이름만 넣으면<br>성분과 비슷한 제품이 나옵니다';
-  const LEAD = '의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요.';
+  const LEAD = '의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣고, 제조사로만 찾을 수도 있습니다.';
   const IDLE = '의약품·의약외품·건강기능식품을 함께 찾습니다.';
+  const coEl = $('#qco');
+  const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
 
   // 세 종류를 함께 찾아 이름이 잘 맞는 순서로 합친다. 다 받기 전이라도 받은 것부터 onPart로 알려 준다.
-  async function allFind(q, lim = 40, strict = false, onPart) {
-    const t = n(q), got = { drug: [], qd: [], hf: [] }, done = new Set();
+  async function allFind(q, lim = 40, strict = false, onPart, co = '') {
+    const t = n(q), c = coNorm(co), got = { drug: [], qd: [], hf: [] }, done = new Set();
     const merge = () => {
       const all = [];
       for (const k of ['drug', 'qd', 'hf']) got[k].forEach((x, r) => {
@@ -819,9 +856,12 @@ window.YAK.clampBoxes = (root) => {
       });
       return all.sort((a, b) => a._s - b._s);
     };
-    const finders = { drug: (x) => window.YAK.drugFind(x, 100000, strict), qd: (x) => window.YAK.qdFind(x, 100000), hf: (x) => window.YAK.hfFind(x, 100000) };
+    // 이름이 있으면 이름으로 찾고 회사로 거르며, 이름 없이 회사만 있으면 그 회사 제품 전체를 찾는다.
+    const finders = q.trim()
+      ? { drug: (x) => window.YAK.drugFind(x, 100000, strict), qd: (x) => window.YAK.qdFind(x, 100000), hf: (x) => window.YAK.hfFind(x, 100000) }
+      : { drug: () => window.YAK.drugCoFind(co, 100000, strict), qd: () => window.YAK.qdCoFind(co), hf: () => window.YAK.hfCoFind(co) };
     await Promise.all(Object.entries(finders).map(async ([k, f]) => {
-      try { got[k] = (f && (await f(q))) || []; } catch { got[k] = []; }
+      try { got[k] = (f && (await f(q))) || []; if (q.trim() && c) got[k] = got[k].filter((x) => coNorm(x.company).includes(c)); } catch { got[k] = []; }
       done.add(k); if (onPart) onPart(merge(), got, done);
     }));
     return lim ? merge().slice(0, lim) : merge();
@@ -830,7 +870,7 @@ window.YAK.clampBoxes = (root) => {
 
   let seqNo = 0, filter = 'all', last = null;
   function render(list, got, done) {
-    const q = qEl.value.trim();
+    const q = qEl.value.trim(), co = coEl.value.trim();
     const counts = { drug: got.drug.length, qd: got.qd.length, hf: got.hf.length };
     const total = counts.drug + counts.qd + counts.hf;
     const waiting = ['drug', 'qd', 'hf'].filter((k) => !done.has(k));
@@ -838,6 +878,7 @@ window.YAK.clampBoxes = (root) => {
     const shown = filter === 'all' ? list : list.filter((x) => x.kind === filter);
     if (!total) {
       if (waiting.length) { statusEl.textContent = '찾는 중입니다…'; sugEl.innerHTML = ''; return; }
+      if (co) { statusEl.textContent = q ? `'${co}' 회사 제품 중 '${q}'(으)로 찾은 제품이 없습니다. 회사 이름 일부만 넣어 보세요.` : `'${co}'(으)로 찾은 회사 제품이 없습니다. 회사 이름 일부만 넣어 보세요(예: 동아, 유한).`; sugEl.innerHTML = ''; return; }
       const near = window.YAK.drugNear ? window.YAK.drugNear(q) : [];
       statusEl.innerHTML = `'${esc(q)}'(으)로 찾은 제품이 없습니다.` + (near.length
         ? `<div class="typo">혹시 이 제품인가요? ${near.map((w) => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>`
@@ -848,31 +889,36 @@ window.YAK.clampBoxes = (root) => {
     statusEl.innerHTML = `${total.toLocaleString()}개 제품이 있습니다.${waiting.length ? ` <small>(${waiting.map((k) => KN[k]).join('·')} 찾는 중…)</small>` : ' 하나를 고르세요.'}`
       + `<div class="kchips" role="group" aria-label="종류별로 보기"><button type="button" data-f="all" aria-pressed="${filter === 'all'}">전체 ${total.toLocaleString()}</button>`
       + ['drug', 'qd', 'hf'].filter((k) => counts[k]).map((k) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${KN[k]} ${counts[k].toLocaleString()}</button>`).join('') + '</div>';
-    statusEl.querySelectorAll('.kchips button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; render(...last); }));
+    if (co && !waiting.length) {
+      const cos = new Map(); list.forEach((x) => cos.set(x.company, (cos.get(x.company) || 0) + 1));
+      if (cos.size > 1) statusEl.innerHTML += `<div class="kchips cochips" role="group" aria-label="회사 고르기"><span class="colabel">회사 ${cos.size}곳:</span>${[...cos.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([c2, k]) => `<button type="button" data-co="${esc(c2)}">${esc(c2)} ${k.toLocaleString()}</button>`).join('')}${cos.size > 12 ? `<span class="colabel">외 ${cos.size - 12}곳</span>` : ''}</div>`;
+    }
+    statusEl.querySelectorAll('.kchips button[data-f]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; render(...last); }));
+    statusEl.querySelectorAll('.cochips button').forEach((b) => b.addEventListener('click', () => { coEl.value = b.dataset.co; filter = 'all'; run(); }));
     const LIMIT = 40;
     sugEl.innerHTML = shown.slice(0, LIMIT).map((x, i) => `<li><button type="button" data-u="${i}"><span class="left"><span class="nm"><span class="kbadge ${x.kind}">${KN[x.kind]}</span>${esc(x.name)}</span>${x.sub ? `<span class="cp">${esc(x.sub)}</span>` : ''}</span><span class="co">${esc(x.company)}</span></button></li>`).join('')
       + (shown.length > LIMIT ? `<li class="more">그 밖에 ${(shown.length - LIMIT).toLocaleString()}개가 더 있습니다. 이름을 더 넣어 좁혀 보세요.</li>` : '');
     sugEl._list = shown;
   }
   async function run() {
-    const my = ++seqNo, q = qEl.value.trim();
-    if (!q) { sugEl.innerHTML = ''; statusEl.textContent = IDLE; return; }
-    await allFind(q, 0, $('#onlyAvail').checked, (list, got, done) => { if (my !== seqNo) return; last = [list, got, done]; render(list, got, done); });
+    const my = ++seqNo, q = qEl.value.trim(), co = coEl.value.trim();
+    if (!q && coNorm(co).length < 2) { sugEl.innerHTML = ''; statusEl.textContent = co ? '회사 이름을 두 글자 이상 넣어 주세요.' : IDLE; return; }
+    await allFind(q, 0, $('#onlyAvail').checked, (list, got, done) => { if (my !== seqNo) return; last = [list, got, done]; render(list, got, done); }, co);
   }
   function open(x) {
     const hash = '#' + ({ drug: 'seq', qd: 'qd', hf: 'hf' })[x.kind] + '=' + encodeURIComponent(x.seq);
-    qEl.value = ''; sugEl.innerHTML = '';
+    qEl.value = ''; coEl.value = ''; sugEl.innerHTML = '';
     if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = hash;
   }
 
   // 각 종류별 검색창 동작보다 먼저 받아서 통합 검색으로 처리한다.
   let tm;
   document.addEventListener('input', (e) => {
-    if (e.target !== qEl || window.YAK.mode === 'cab') return;
+    if ((e.target !== qEl && e.target !== coEl) || window.YAK.mode === 'cab') return;
     e.stopPropagation(); filter = 'all'; clearTimeout(tm); tm = setTimeout(run, 150);
   }, true);
   document.addEventListener('keydown', (e) => {
-    if (e.target !== qEl || window.YAK.mode === 'cab') return;
+    if ((e.target !== qEl && e.target !== coEl) || window.YAK.mode === 'cab') return;
     if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); const b = sugEl.querySelector('button[data-u]'); if (b) b.click(); }
     if (e.key === 'ArrowDown') { e.stopPropagation(); e.preventDefault(); const b = sugEl.querySelector('button'); if (b) b.focus(); }
   }, true);
@@ -880,7 +926,7 @@ window.YAK.clampBoxes = (root) => {
     const b = e.target.closest && e.target.closest('#suggest button[data-u]'); if (!b) return;
     e.stopPropagation(); const x = (sugEl._list || [])[+b.dataset.u]; if (x) open(x);
   }, true);
-  $('#onlyAvail').addEventListener('change', () => { if (qEl.value.trim()) run(); });
+  $('#onlyAvail').addEventListener('change', () => { if (qEl.value.trim() || coEl.value.trim()) run(); });
 
   // 화면 전환 때 제목·안내는 통합 문구로 유지하고, 종류별 검색 목록이 다시 뜨지 않게 한다.
   const orig = window.YAK.setMode;
