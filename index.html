@@ -162,6 +162,7 @@ footer p{margin:0 0 6px}
 @media (prefers-color-scheme:dark){ .kbadge.qd{background:#1C2C40;color:#8DB8EC} .kbadge.hf{color:#E9B04A} }
 .kchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 4px 0}
 .kchips button{font:inherit;font-size:13px;padding:3px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.kchips a.tfood{font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;border:1.5px solid var(--green);background:var(--green-soft);color:var(--green);text-decoration:none}
 .kchips button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .kchips button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 .tabbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 22px}
@@ -182,10 +183,10 @@ footer p{margin:0 0 6px}
     <button type="button" class="cabtab" data-mode="cab" aria-pressed="false">💊 우리집 약장</button>
   </div>
   <h1 id="h1">이름만 넣으면<br>성분과 비슷한 제품이 나옵니다</h1>
-  <p class="lead" id="lead">의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣고, 제조사로만 찾을 수도 있습니다.</p>
+  <p class="lead" id="lead">의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요. 상자의 바코드나 이력추적관리번호로도 찾을 수 있고, 제조사로만 찾을 수도 있습니다.</p>
 
   <div class="search" role="search">
-    <input id="q" type="search" autocomplete="off" placeholder="약·제품 이름 입력" aria-label="약·제품 이름" aria-controls="suggest" disabled>
+    <input id="q" type="search" autocomplete="off" placeholder="약·제품 이름, 바코드, 이력추적관리번호" aria-label="약·제품 이름, 바코드 또는 이력추적관리번호" aria-controls="suggest" disabled>
     <div class="cobox"><label for="qco">제조사로 찾기</label><input id="qco" type="search" autocomplete="off" placeholder="회사 이름 (예: 동아제약, 유한, 종근당) — 비워 두면 모든 회사" aria-controls="suggest"></div>
     <label class="avail"><input type="checkbox" id="onlyAvail" checked> 시중에서 구할 수 있는 의약품만 <small id="availNote">(수출용 제외)</small></label>
     <div id="status" class="status" aria-live="polite">자료를 불러오는 중입니다…</div>
@@ -197,7 +198,7 @@ footer p{margin:0 0 6px}
   <footer>
     <p>성분과 함량이 같아도 제형(정제·캡슐·주사 등), 첨가제, 허가받은 효능이 다를 수 있습니다. 약을 바꾸실 때는 의사·약사와 상담하세요.</p>
     <p>'가장 먼저 허가'는 허가일 기준 표시이며, 오리지널 약 여부를 확인한 것은 아닙니다.</p>
-    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.3.0 (2026-12-20)</p>
+    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.4.0 (2026-12-20)</p>
   </footer>
 </div>
 
@@ -861,7 +862,7 @@ window.YAK.clampBoxes = (root) => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n = (s) => String(s).toLowerCase().replace(/\s+/g, '');
   const H1 = '이름만 넣으면<br>성분과 비슷한 제품이 나옵니다';
-  const LEAD = '의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣고, 제조사로만 찾을 수도 있습니다.';
+  const LEAD = '의약품·의약외품·건강기능식품을 한 번에 찾습니다. 제품 이름(예: 타이레놀, 박카스, 루테인)이나 성분 이름을 넣으세요. 상자의 바코드나 이력추적관리번호로도 찾을 수 있고, 제조사로만 찾을 수도 있습니다.';
   const IDLE = '의약품·의약외품·건강기능식품을 함께 찾습니다.';
   const coEl = $('#qco');
   const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
@@ -921,8 +922,55 @@ window.YAK.clampBoxes = (root) => {
       + (shown.length > LIMIT ? `<li class="more">그 밖에 ${(shown.length - LIMIT).toLocaleString()}개가 더 있습니다. 이름을 더 넣어 좁혀 보세요.</li>` : '');
     sugEl._list = shown;
   }
+  // ── 바코드·이력추적관리번호로 찾기 ──
+  // 이력추적관리번호는 보통 [상품 바코드 13자리 또는 이력추적 등록번호] + [날짜 8자리(YYYYMMDD)]로 되어 있다.
+  // 끝 날짜는 제품에 따라 제조일자이거나 소비기한이다(예: 1138402420261215 → 소비기한 2026.12.15).
+  let barP = null;
+  const barTable = () => barP || (barP = fetch(`data/barcode.json?v=${Date.now() >> 22}`).then((r) => (r.ok ? r.json() : { d: {}, q: {} })).catch(() => ({ d: {}, q: {} })));
+  const isDate8 = (x) => { if (!/^\d{8}$/.test(x)) return false; const y = +x.slice(0, 4), m = +x.slice(4, 6), d = +x.slice(6); return y >= 1990 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31; };
+  const TFOOD = (n) => `https://www.tfood.go.kr/tfweb/nhq/nhq201Detail.do?foodHistraceNum=${encodeURIComponent(n)}`;
+  async function byBarcode(code) {
+    const t = await barTable();
+    if (t.d && t.d[code] && window.YAK.drugInfo) {
+      await window.YAK.drugLoading; const x = window.YAK.drugInfo(t.d[code]);
+      if (x) return { kind: 'drug', seq: t.d[code], name: x.name, company: x.company, sub: x.ing };
+    }
+    if (t.q && t.q[code] && window.YAK.qdInfo) {
+      const x = await window.YAK.qdInfo(t.q[code]);
+      if (x) return { kind: 'qd', seq: t.q[code], name: x.name, company: x.company, sub: '' };
+    }
+    return null;
+  }
+  async function numRun(raw, my) {
+    const num = raw.replace(/[\s-]/g, '');
+    statusEl.textContent = '번호로 찾는 중입니다…'; sugEl.innerHTML = '';
+    let code = '', date = '', kindTxt = '';
+    if (/^\d{13}$/.test(num)) { code = num; kindTxt = '상품 바코드'; }
+    else if (num.length >= 14 && isDate8(num.slice(-8))) { date = num.slice(-8); kindTxt = '이력추적관리번호'; if (num.length - 8 === 13) code = num.slice(0, 13); }
+    else kindTxt = '번호';
+    const item = code ? await byBarcode(code) : null;
+    if (my !== seqNo) return;
+    const dateTxt = date ? ` · 번호 속 날짜 ${date.slice(0, 4)}.${date.slice(4, 6)}.${date.slice(6)}(제품에 따라 제조일자 또는 소비기한)` : '';
+    const trace = kindTxt === '이력추적관리번호'
+      ? `<div class="kchips"><a class="tfood" href="${TFOOD(num)}" target="_blank" rel="noopener">식품이력추적관리시스템에서 이 번호 조회 ↗</a></div>` : '';
+    if (item) {
+      statusEl.innerHTML = `${kindTxt}로 찾은 제품입니다${esc(dateTxt)}.${trace}`;
+      sugEl.innerHTML = `<li><button type="button" data-u="0"><span class="left"><span class="nm"><span class="kbadge ${item.kind}">${KN[item.kind]}</span>${esc(item.name)}</span>${item.sub ? `<span class="cp">${esc(item.sub)}</span>` : ''}</span><span class="co">${esc(item.company)}</span></button></li>`;
+      sugEl._list = [item];
+      return;
+    }
+    if (kindTxt === '이력추적관리번호') {
+      statusEl.innerHTML = `이력추적관리번호${esc(dateTxt)}입니다. 이 사이트 자료에는 이 번호와 연결된 제품이 없어서, 아래 버튼으로 식품이력추적관리시스템에서 제품명·제조사·제조일자·소비기한을 확인한 뒤, 제품 이름으로 찾아 주세요. 건강기능식품은 주로 이 방법으로 확인합니다.${trace}`;
+    } else if (kindTxt === '상품 바코드') {
+      statusEl.textContent = `바코드 ${num}에 연결된 제품을 찾지 못했습니다. 식약처 자료에 바코드가 있는 의약품·의약외품만 찾을 수 있습니다. 제품 이름으로 찾아 주세요.`;
+    } else {
+      statusEl.textContent = `'${num}'은(는) 바코드(13자리)나 이력추적관리번호(끝 8자리가 날짜) 형식이 아닙니다. 번호를 다시 확인해 주세요.`;
+    }
+  }
+
   async function run() {
     const my = ++seqNo, q = qEl.value.trim(), co = coEl.value.trim();
+    if (/^\d[\d\s-]{11,}$/.test(q)) { await numRun(q, my); return; }
     if (!q && coNorm(co).length < 2) { sugEl.innerHTML = ''; statusEl.textContent = co ? '회사 이름을 두 글자 이상 넣어 주세요.' : IDLE; return; }
     await allFind(q, 0, $('#onlyAvail').checked, (list, got, done) => { if (my !== seqNo) return; last = [list, got, done]; render(list, got, done); }, co);
   }
@@ -954,7 +1002,7 @@ window.YAK.clampBoxes = (root) => {
   window.YAK.setMode = (mode, fromHash) => {
     orig(mode, fromHash);
     if (mode === 'cab') return;
-    $('#h1').innerHTML = H1; $('#lead').textContent = LEAD; qEl.placeholder = '약·제품 이름 입력'; qEl.disabled = false;
+    $('#h1').innerHTML = H1; $('#lead').textContent = LEAD; qEl.placeholder = '약·제품 이름, 바코드, 이력추적관리번호'; qEl.disabled = false;
     document.querySelector('.avail').hidden = false;
     document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', 'true'));
     document.title = '약·제품 성분 찾기';
