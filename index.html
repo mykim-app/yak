@@ -970,7 +970,8 @@ window.YAK.clampBoxes = (root) => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
   let R = null, loading = null, pop = null, pinned = null, hoverTm = null;
-  const load = () => loading || (loading = fetch('data/ing-role.json').then((r) => (r.ok ? r.json() : { m: {} })).then((j) => { R = j.m || {}; return R; }).catch(() => (R = {})));
+  let failed = false;
+  const load = () => loading || (loading = fetch('data/ing-role.json').then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => { R = j.m || {}; return R; }).catch(() => { failed = true; return (R = {}); }));
   const look = (name) => {
     if (!R) return null;
     const n = norm(name); if (R[n]) return R[n];
@@ -998,7 +999,8 @@ window.YAK.clampBoxes = (root) => {
     pop.innerHTML = `<h4>${esc(name)}</h4>`
       + (role ? `<p class="role">${esc(role)}</p>` : '')
       + (eff ? `<p class="eff"><b>이 성분 하나만 든 약의 효능(식약처)</b>${esc(eff)}</p>` : '')
-      + (!role && !eff ? '<p class="none">이 성분의 설명 자료가 아직 없습니다. 아래 버튼으로 이 성분이 든 제품을 찾아 효능을 확인해 보세요.</p>' : '')
+      + (failed ? '<p class="none">성분 설명 자료(data/ing-role.json)를 불러오지 못했습니다.</p>' : '')
+      + (!failed && !role && !eff ? '<p class="none">이 성분의 설명 자료가 아직 없습니다. 아래 버튼으로 이 성분이 든 제품을 찾아 효능을 확인해 보세요.</p>' : '')
       + (role ? '<p class="src">역할은 일반적인 약효 분류이며, 실제 효능은 제품 허가사항을 따릅니다.</p>' : '')
       + `<div class="acts"><button type="button" data-find>이 성분이 든 제품 찾기</button>${pin ? '<button type="button" data-close>닫기</button>' : ''}</div>`;
     document.body.appendChild(pop);
