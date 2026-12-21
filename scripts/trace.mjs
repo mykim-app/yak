@@ -16,7 +16,9 @@ const KEY = (process.env.FOODSAFETY_KEY || '').trim();
 const SVC = 'I0320';
 const ROWS = +(process.env.TRACE_ROWS || 1000);
 const MAX_CALLS = +(process.env.TRACE_MAX_CALLS || 90);          // 한 번 실행에 부를 최대 횟수(시간당 100회 제한 안쪽)
-const WANT = process.env.TRACE_FOOD_TYPE ?? '건강기능식품';         // 받고 싶은 식품구분(비우면 모든 식품)
+// 실제 자료에서 건강기능식품의 식품구분 값은 '건기'로 확인됨(2026-12-21 진단)
+const WANT = process.env.TRACE_FOOD_TYPE ?? '건기';                 // 받고 싶은 식품구분(비우면 모든 식품)
+const STATE_VER = 2;
 const BASE = process.env.FOODSAFETY_BASE || 'http://openapi.foodsafetykorea.go.kr/api';
 const STATE_FILE = 'data/trace-state.json', DATA_FILE = 'data/trace.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,6 +54,13 @@ async function readJson(f, dflt) { try { return JSON.parse(await readFile(f, 'ut
 async function main() {
   await mkdir('data', { recursive: true });
   const st = await readJson(STATE_FILE, {});
+  // 이전 방식(조건 '건강기능식품'·업종 조건)으로 아무것도 받지 못한 상태면 처음부터 새 조건으로 받는다.
+  if (st.ver !== STATE_VER) {
+    const keepDiag = st.diag;
+    for (const k of Object.keys(st)) delete st[k];
+    if (keepDiag) st.diagOld = keepDiag;
+    st.ver = STATE_VER;
+  }
   const old = await readJson(DATA_FILE, { p: [], k: {}, b: {} });
   // 저장 형식: p = [[품목제조보고번호, 제품명, 업체명, 식품구분]], k = {등록번호: p 위치}, b = {바코드: p 위치}
   const prod = old.p || [], byReg = old.k || {}, byBar = old.b || {};
@@ -67,7 +76,7 @@ async function main() {
   // 거르는 조건: 지난번에 찾아 둔 조건이 있으면 그것을 쓴다.
   let filter = st.filter || (WANT ? { FOOD_TYPE: WANT } : {});
   // 서버에서 거르지 못하고 받은 뒤 거르는 경우(keep): 식품구분·업종·식품유형에 '건강기능'이 들어간 줄만 남긴다.
-  const keepRow = (r) => !st.keep || /건강기능/.test(`${r.FOOD_TYPE} ${r.BTYPE} ${r.PDT_TYPE}`);
+  const keepRow = (r) => !st.keep || r.FOOD_TYPE === '건기' || /건강기능/.test(`${r.FOOD_TYPE} ${r.BTYPE}`);
   const addAll = (rows) => { let n = 0; rows.forEach((r) => { if (keepRow(r)) { add(r); n++; } }); return n; };
   let calls = 0, got = 0, note = '';
 
@@ -92,7 +101,7 @@ async function main() {
           const chk = await call(1, 1, { FOOD_TYPE: '식품' }); calls++;
           const top = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 25));
           st.diag = { triedFilter: filter, unfilteredTotal: all, foodFilterTotal: chk.total, FOOD_TYPE: top(diag.FOOD_TYPE), BTYPE: top(diag.BTYPE), PDT_TYPE: top(diag.PDT_TYPE) };
-          const pick = (o) => Object.keys(o).find((v) => /건강기능/.test(v));
+          const pick = (o) => Object.keys(o).find((v) => v === '건기' || /건강기능/.test(v));
           const tried = JSON.stringify(st.tried || []);
           const cands = [pick(diag.FOOD_TYPE) && { FOOD_TYPE: pick(diag.FOOD_TYPE) }, pick(diag.BTYPE) && { BTYPE: pick(diag.BTYPE) }].filter(Boolean)
             .filter((c) => !tried.includes(JSON.stringify(c)) && JSON.stringify(c) !== JSON.stringify(filter));
@@ -124,6 +133,7 @@ async function main() {
     if (!(e instanceof Stop)) throw e;
     note = `중간에 멈춤(다음 실행에서 이어 받음): ${e.message}`;
   }
+  st.lastNote = note; st.lastCalls = calls; st.lastRows = got;
 
   st.updated = new Date().toISOString(); st.foodType = WANT; st.filter = filter; st.products = prod.length; st.regNums = Object.keys(byReg).length; st.barcodes = Object.keys(byBar).length;
   await writeFile(DATA_FILE, JSON.stringify({ v: 1, updated: st.updated, p: prod, k: byReg, b: byBar }));
