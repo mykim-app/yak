@@ -1,14 +1,5 @@
 {
-  "phase": "full",
-  "next": 1,
-  "started": "2026-12-21T00:35:59.362Z",
-  "total": 0,
-  "updated": "2026-12-21T00:48:30.826Z",
-  "foodType": "건강기능식품",
-  "products": 0,
-  "regNums": 0,
-  "barcodes": 0,
-  "diag": {
+  "diagOld": {
     "triedFilter": {
       "FOOD_TYPE": "건강기능식품"
     },
@@ -54,12 +45,19 @@
       "단백질": 3
     }
   },
-  "tried": [
-    {
-      "FOOD_TYPE": "건강기능식품"
-    }
-  ],
+  "ver": 2,
+  "phase": "full",
+  "next": 1,
+  "started": "2026-12-21T19:46:29.382Z",
+  "lastNote": "중간에 멈춤(다음 실행에서 이어 받음): INFO-500 현재 접속 중인 인증키입니다. 잠시 후에 다시 시도하십시오.",
+  "lastCalls": 0,
+  "lastRows": 0,
+  "updated": "2026-12-21T19:47:32.101Z",
+  "foodType": "건기",
   "filter": {
-    "BTYPE": "건강기능식품전문제조업"
-  }
+    "FOOD_TYPE": "건기"
+  },
+  "products": 0,
+  "regNums": 0,
+  "barcodes": 0
 }
