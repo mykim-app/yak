@@ -198,7 +198,7 @@ footer p{margin:0 0 6px}
   <footer>
     <p>성분과 함량이 같아도 제형(정제·캡슐·주사 등), 첨가제, 허가받은 효능이 다를 수 있습니다. 약을 바꾸실 때는 의사·약사와 상담하세요.</p>
     <p>'가장 먼저 허가'는 허가일 기준 표시이며, 오리지널 약 여부를 확인한 것은 아닙니다.</p>
-    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.4.0 (2026-12-20)</p>
+    <p>자료: 식품의약품안전처 의약품 제품 허가정보(공공데이터포털), 취소·취하된 제품은 제외. <span id="updated"></span> · 버전 v2.5.0 (2026-12-20)</p>
   </footer>
 </div>
 
@@ -674,6 +674,11 @@ window.YAK.clampBoxes = (root) => {
     qEl.focus();
   };
   document.querySelectorAll('.tabs button, .cabtab').forEach((b) => b.addEventListener('click', () => window.YAK.setMode(b.dataset.mode)));
+  window.YAK.hfInfo = async (seq) => {
+    if (!(await ensure())) return null;
+    const i = H.p.findIndex((x) => x[0] === seq); if (i < 0) return null;
+    return { kind: 'hf', seq: H.p[i][0], name: H.p[i][1], company: H.p[i][2], sub: H.p[i][4].length ? ingText(i, 2) : '' };
+  };
   window.YAK.hfCoFind = async (co, lim = 100000) => {
     if (!(await ensure())) return [];
     const coNorm = (s) => String(s || '').toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\s+/g, '');
@@ -941,6 +946,15 @@ window.YAK.clampBoxes = (root) => {
     }
     return null;
   }
+  let traceP = null;
+  const traceTable = () => traceP || (traceP = fetch(`data/trace.json?v=${Date.now() >> 22}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  // 이력추적 연결표의 제품 → 건강기능식품 화면으로 열 수 있으면 그 제품, 아니면 이름·업체만 담은 항목
+  async function fromTrace(i) {
+    const t = await traceTable(); const x = t && t.p[i]; if (!x) return null;
+    const [report, name, company, ft] = x;
+    const hf = report && window.YAK.hfInfo ? await window.YAK.hfInfo(report) : null;
+    return hf || { kind: 'trace', name, company, sub: [ft, report ? `품목제조보고번호 ${report}` : ''].filter(Boolean).join(' · ') };
+  }
   async function numRun(raw, my) {
     const num = raw.replace(/[\s-]/g, '');
     statusEl.textContent = '번호로 찾는 중입니다…'; sugEl.innerHTML = '';
@@ -948,21 +962,38 @@ window.YAK.clampBoxes = (root) => {
     if (/^\d{13}$/.test(num)) { code = num; kindTxt = '상품 바코드'; }
     else if (num.length >= 14 && isDate8(num.slice(-8))) { date = num.slice(-8); kindTxt = '이력추적관리번호'; if (num.length - 8 === 13) code = num.slice(0, 13); }
     else kindTxt = '번호';
-    const item = code ? await byBarcode(code) : null;
+    let item = code ? await byBarcode(code) : null;
+    if (!item) {
+      const t = await traceTable();
+      if (t) {
+        const i = code && t.b[code] != null ? t.b[code]
+          : kindTxt === '이력추적관리번호' && t.k[num.slice(0, -8)] != null ? t.k[num.slice(0, -8)]
+          : t.k[num] != null ? t.k[num] : null;
+        if (i != null) item = await fromTrace(i);
+      }
+    }
     if (my !== seqNo) return;
     const dateTxt = date ? ` · 번호 속 날짜 ${date.slice(0, 4)}.${date.slice(4, 6)}.${date.slice(6)}(제품에 따라 제조일자 또는 소비기한)` : '';
     const trace = kindTxt === '이력추적관리번호'
       ? `<div class="kchips"><a class="tfood" href="${TFOOD(num)}" target="_blank" rel="noopener">식품이력추적관리시스템에서 이 번호 조회 ↗</a></div>` : '';
     if (item) {
       statusEl.innerHTML = `${kindTxt}로 찾은 제품입니다${esc(dateTxt)}.${trace}`;
+      if (item.kind === 'trace') {
+        // 이 사이트에 화면이 없는 제품(일반 식품 등): 이름으로 찾기를 권한다
+        statusEl.innerHTML = `${kindTxt}로 찾은 제품입니다${esc(dateTxt)}. 이 사이트의 건강기능식품 자료에는 없는 제품이라 상세 화면은 없습니다.${trace}`;
+        sugEl.innerHTML = `<li><button type="button" data-tn="${esc(item.name)}"><span class="left"><span class="nm"><span class="kbadge hf">이력추적</span>${esc(item.name)}</span>${item.sub ? `<span class="cp">${esc(item.sub)}</span>` : ''}</span><span class="co">${esc(item.company)} · 이름으로 찾기</span></button></li>`;
+        sugEl.querySelector('[data-tn]').addEventListener('click', (e) => { e.stopPropagation(); qEl.value = item.name.replace(/\s*[\d.,]+\s*(g|mg|ml|kg|정|캡슐|포|T)\b.*$/i, '').trim(); run(); });
+        sugEl._list = [];
+        return;
+      }
       sugEl.innerHTML = `<li><button type="button" data-u="0"><span class="left"><span class="nm"><span class="kbadge ${item.kind}">${KN[item.kind]}</span>${esc(item.name)}</span>${item.sub ? `<span class="cp">${esc(item.sub)}</span>` : ''}</span><span class="co">${esc(item.company)}</span></button></li>`;
       sugEl._list = [item];
       return;
     }
     if (kindTxt === '이력추적관리번호') {
-      statusEl.innerHTML = `이력추적관리번호${esc(dateTxt)}입니다. 이 사이트 자료에는 이 번호와 연결된 제품이 없어서, 아래 버튼으로 식품이력추적관리시스템에서 제품명·제조사·제조일자·소비기한을 확인한 뒤, 제품 이름으로 찾아 주세요. 건강기능식품은 주로 이 방법으로 확인합니다.${trace}`;
+      statusEl.innerHTML = `이력추적관리번호${esc(dateTxt)}입니다. 이 사이트 자료(이력추적 연결표 포함)에는 이 번호와 연결된 제품이 없어서, 아래 버튼으로 식품이력추적관리시스템에서 제품명·제조사·제조일자·소비기한을 확인한 뒤, 제품 이름으로 찾아 주세요. 건강기능식품은 주로 이 방법으로 확인합니다.${trace}`;
     } else if (kindTxt === '상품 바코드') {
-      statusEl.textContent = `바코드 ${num}에 연결된 제품을 찾지 못했습니다. 식약처 자료에 바코드가 있는 의약품·의약외품만 찾을 수 있습니다. 제품 이름으로 찾아 주세요.`;
+      statusEl.textContent = `바코드 ${num}에 연결된 제품을 찾지 못했습니다. 식약처 의약품·의약외품 바코드와 식품이력추적 등록 제품의 바코드만 찾을 수 있습니다. 제품 이름으로 찾아 주세요.`;
     } else {
       statusEl.textContent = `'${num}'은(는) 바코드(13자리)나 이력추적관리번호(끝 8자리가 날짜) 형식이 아닙니다. 번호를 다시 확인해 주세요.`;
     }
