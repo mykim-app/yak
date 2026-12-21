@@ -1,0 +1,42 @@
+name: 이력추적 자료 갱신
+
+# 식품안전나라 호출 제한 때문에 밤 시간(한국시간 19:10~05:10)에 한 시간마다 실행한다.
+#  - 처음에는 전체 자료를 여러 번에 나눠 이어 받고(한 번에 최대 90회 호출)
+#  - 다 받은 뒤에는 하루 한 번 최근 변경분(증분)만 받는다. 나머지 실행은 바로 끝난다.
+on:
+  schedule:
+    - cron: '10 10-20 * * *'   # 한국시간 19:10 ~ 05:10, 매시
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-trace
+  cancel-in-progress: false
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 식품안전나라 이력추적 자료 받기
+        env:
+          FOODSAFETY_KEY: ${{ secrets.FOODSAFETY_KEY }}
+        run: node scripts/trace.mjs
+      - name: 바뀐 자료 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/trace.json data/trace-state.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "바뀐 내용 없음"
+          else
+            git commit -m "이력추적 자료 갱신 $(date -u +%Y-%m-%dT%H:%M)"
+            for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
+          fi

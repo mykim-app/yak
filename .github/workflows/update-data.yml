@@ -35,7 +35,7 @@ jobs:
             echo "바뀐 내용 없음"
           else
             git commit -m "의약품 자료 갱신 $(date -u +%Y-%m-%d)"
-            git push
+            for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done   # 이력추적 갱신과 겹쳐도 올라가게
           fi
       - name: 사이트 다시 게시 요청
         if: success()
