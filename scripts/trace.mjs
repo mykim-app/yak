@@ -16,7 +16,7 @@ const KEY = (process.env.FOODSAFETY_KEY || '').trim();
 const SVC = 'I0320';
 const ROWS = +(process.env.TRACE_ROWS || 1000);
 const MAX_CALLS = +(process.env.TRACE_MAX_CALLS || 90);          // 한 번 실행에 부를 최대 횟수(시간당 100회 제한 안쪽)
-const FOOD_TYPE = process.env.TRACE_FOOD_TYPE ?? '건강기능식품';   // 비우면 모든 식품
+const WANT = process.env.TRACE_FOOD_TYPE ?? '건강기능식품';         // 받고 싶은 식품구분(비우면 모든 식품)
 const BASE = process.env.FOODSAFETY_BASE || 'http://openapi.foodsafetykorea.go.kr/api';
 const STATE_FILE = 'data/trace-state.json', DATA_FILE = 'data/trace.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,7 +64,11 @@ async function main() {
     byReg[reg] = i;
     const bar = String(r.PDT_BARCD || '').replace(/\D/g, ''); if (bar.length >= 8) byBar[bar] = i;
   };
-  const filter = FOOD_TYPE ? { FOOD_TYPE } : {};
+  // 거르는 조건: 지난번에 찾아 둔 조건이 있으면 그것을 쓴다.
+  let filter = st.filter || (WANT ? { FOOD_TYPE: WANT } : {});
+  // 서버에서 거르지 못하고 받은 뒤 거르는 경우(keep): 식품구분·업종·식품유형에 '건강기능'이 들어간 줄만 남긴다.
+  const keepRow = (r) => !st.keep || /건강기능/.test(`${r.FOOD_TYPE} ${r.BTYPE} ${r.PDT_TYPE}`);
+  const addAll = (rows) => { let n = 0; rows.forEach((r) => { if (keepRow(r)) { add(r); n++; } }); return n; };
   let calls = 0, got = 0, note = '';
 
   // 증분을 7일 넘게 못 받았으면 처음부터 다시 받는다.
@@ -77,14 +81,28 @@ async function main() {
       while (calls < MAX_CALLS) {
         const { total, rows } = await call(st.next, st.next + ROWS - 1, filter); calls++;
         st.total = total;
-        if (calls === 1 && st.next === 1 && total === 0 && FOOD_TYPE) {
-          // 식품구분 값이 다를 수 있으므로, 거르지 않고 한 쪽을 받아 어떤 값이 있는지 기록에 남긴다.
-          const probe = await call(1, ROWS, {}); calls++;
-          const kinds = {}; probe.rows.forEach((r) => { kinds[r.FOOD_TYPE] = (kinds[r.FOOD_TYPE] || 0) + 1; });
-          note = `식품구분 '${FOOD_TYPE}'으로 찾은 자료가 없습니다. 전체 ${probe.total.toLocaleString()}건 중 앞 ${probe.rows.length}건의 식품구분: ${JSON.stringify(kinds)}. 이 기록을 알려 주시면 맞춰 드리겠습니다.`;
-          break;
+        if (st.next === 1 && total === 0 && Object.keys(filter).length) {
+          // 이 조건으로는 자료가 없다 → 거르지 않은 자료 몇 쪽을 받아 실제 값을 보고 조건을 다시 정한다.
+          const diag = { FOOD_TYPE: {}, BTYPE: {}, PDT_TYPE: {} }; let all = 0;
+          for (const at of [1, 200001, 600001]) {
+            const pr = await call(at, at + ROWS - 1, {}); calls++; all = pr.total || all;
+            pr.rows.forEach((r) => { for (const f of Object.keys(diag)) { const v = String(r[f] || '(빈값)'); diag[f][v] = (diag[f][v] || 0) + 1; } });
+          }
+          // 거르기 기능 자체가 되는지 확인: 흔한 값 '식품'으로 걸렀을 때 건수
+          const chk = await call(1, 1, { FOOD_TYPE: '식품' }); calls++;
+          const top = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 25));
+          st.diag = { triedFilter: filter, unfilteredTotal: all, foodFilterTotal: chk.total, FOOD_TYPE: top(diag.FOOD_TYPE), BTYPE: top(diag.BTYPE), PDT_TYPE: top(diag.PDT_TYPE) };
+          const pick = (o) => Object.keys(o).find((v) => /건강기능/.test(v));
+          const tried = JSON.stringify(st.tried || []);
+          const cands = [pick(diag.FOOD_TYPE) && { FOOD_TYPE: pick(diag.FOOD_TYPE) }, pick(diag.BTYPE) && { BTYPE: pick(diag.BTYPE) }].filter(Boolean)
+            .filter((c) => !tried.includes(JSON.stringify(c)) && JSON.stringify(c) !== JSON.stringify(filter));
+          st.tried = [...(st.tried || []), filter];
+          if (cands.length) { filter = cands[0]; note = `조건을 ${JSON.stringify(filter)}(으)로 바꿔 다시 받습니다.`; }
+          else { filter = {}; st.keep = true; note = `건강기능식품만 거르는 조건을 찾지 못해, 전체(${all.toLocaleString()}건)를 받으면서 '건강기능'이 들어간 줄만 남깁니다.`; }
+          st.filter = filter; console.log(note);
+          continue;
         }
-        rows.forEach(add); got += rows.length;
+        got += addAll(rows);
         st.next += ROWS;
         if (st.next > total || !rows.length) { st.phase = 'inc'; st.completed = new Date().toISOString(); st.lastInc = kstDate(0); st.next = 1; break; }
         await sleep(300);
@@ -94,7 +112,7 @@ async function main() {
       const since = kstDate(2); let s = 1, total = Infinity;
       while (s <= total && calls < MAX_CALLS) {
         const r = await call(s, s + ROWS - 1, { ...filter, CHNG_DT: since }); calls++;
-        total = r.total; r.rows.forEach(add); got += r.rows.length; s += ROWS;
+        total = r.total; got += addAll(r.rows); s += ROWS;
         if (!r.rows.length) break;
         await sleep(300);
       }
@@ -107,10 +125,10 @@ async function main() {
     note = `중간에 멈춤(다음 실행에서 이어 받음): ${e.message}`;
   }
 
-  st.updated = new Date().toISOString(); st.foodType = FOOD_TYPE; st.products = prod.length; st.regNums = Object.keys(byReg).length; st.barcodes = Object.keys(byBar).length;
+  st.updated = new Date().toISOString(); st.foodType = WANT; st.filter = filter; st.products = prod.length; st.regNums = Object.keys(byReg).length; st.barcodes = Object.keys(byBar).length;
   await writeFile(DATA_FILE, JSON.stringify({ v: 1, updated: st.updated, p: prod, k: byReg, b: byBar }));
   await writeFile(STATE_FILE, JSON.stringify(st, null, 2));
   const prog = st.phase === 'full' && st.total ? ` · 전체 받기 ${Math.min(st.next - 1, st.total).toLocaleString()}/${st.total.toLocaleString()}건` : '';
-  console.log(`이력추적: 호출 ${calls}회, 받은 행 ${got.toLocaleString()}건, 제품 ${prod.length.toLocaleString()}개, 등록번호 ${st.regNums.toLocaleString()}개, 바코드 ${st.barcodes.toLocaleString()}개 (${st.phase === 'inc' ? '증분 단계' : '전체 받기 단계'}${prog})${note ? ' — ' + note : ''}`);
+  console.log(`이력추적: 호출 ${calls}회, 남긴 행 ${got.toLocaleString()}건, 조건 ${JSON.stringify(filter)}${st.keep ? '+받은 뒤 거르기' : ''}, 제품 ${prod.length.toLocaleString()}개, 등록번호 ${st.regNums.toLocaleString()}개, 바코드 ${st.barcodes.toLocaleString()}개 (${st.phase === 'inc' ? '증분 단계' : '전체 받기 단계'}${prog})${note ? ' — ' + note : ''}`);
 }
 main().catch((e) => { console.error(e.message); process.exit(1); });
