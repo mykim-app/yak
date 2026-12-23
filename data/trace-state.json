@@ -49,10 +49,10 @@
   "phase": "inc",
   "next": 1,
   "started": "2026-12-21T19:46:29.382Z",
-  "lastNote": "",
-  "lastCalls": 1,
-  "lastRows": 84,
-  "updated": "2026-12-22T22:57:15.734Z",
+  "lastNote": "중간에 멈춤(다음 실행에서 이어 받음): 응답을 받지 못했습니다.",
+  "lastCalls": 0,
+  "lastRows": 0,
+  "updated": "2026-12-23T17:11:28.127Z",
   "foodType": "건기",
   "filter": {
     "FOOD_TYPE": "건기"
